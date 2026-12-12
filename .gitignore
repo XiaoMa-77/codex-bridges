@@ -1,0 +1,14 @@
+/desktop/
+/state/
+/work/
+/node_modules/
+*.sqlite*
+*.key
+*.log
+*.tmp
+.env*
+mcp_config.json
+hooks.json
+config.json
+.DS_Store
+Thumbs.db

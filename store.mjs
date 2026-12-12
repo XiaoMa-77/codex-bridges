@@ -1,0 +1,103 @@
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export function openStore(stateDir) {
+  const db = new DatabaseSync(join(stateDir, 'tasks.sqlite'));
+  db.exec(`
+    PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, project TEXT NOT NULL, project_key TEXT NOT NULL,
+      mode TEXT NOT NULL, status TEXT NOT NULL, owner TEXT NOT NULL, updated INTEGER NOT NULL,
+      result TEXT, error TEXT, truncated INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, project TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS active_project ON tasks(project_key) WHERE status = 'running';
+  `);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
+    for (const [name, type] of Object.entries({
+      phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
+      started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
+      criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
+      reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT',
+    })) {
+      if (!columns.has(name)) db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
+    }
+    // Pre-upgrade history has no supervisor and must not appear as outstanding work.
+    if (!columns.has('decision')) db.exec("UPDATE tasks SET decision='untracked' WHERE status='completed'");
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS one_revision ON tasks(parent_id) WHERE parent_id IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS one_request ON tasks(project_key,request_id) WHERE request_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS tasks_by_conversation ON tasks(conversation_id, created);
+    `);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return db;
+}
+
+export function reviewState(row) {
+  if (row.decision) return row.decision;
+  if (row.status === 'completed') return 'pending';
+  return row.status === 'running' ? 'working' : 'incomplete';
+}
+
+export function findRequest(db, key, requestId, requestHash) {
+  if (!requestId) return;
+  const saved = db.prepare('SELECT id, request_hash FROM tasks WHERE project_key=? AND request_id=?')
+    .get(key, requestId);
+  if (saved && saved.request_hash !== requestHash) {
+    throw new Error('requestId already belongs to different instructions. Use a new requestId for a new assignment.');
+  }
+  return saved?.id;
+}
+
+export function replayReview(db, row, review) {
+  if (!row.decision) return;
+  if (row.decision !== review.decision || row.evidence !== review.evidence || row.feedback !== review.feedback) {
+    throw new Error('This round has already been reviewed. Retrieve the latest round with codex_recent.');
+  }
+  if (row.decision === 'revise') {
+    return db.prepare('SELECT id FROM tasks WHERE parent_id=?').get(row.id).id;
+  }
+  return row.id;
+}
+
+export function recordReview(db, id, review) {
+  const { decision, evidence, feedback } = review;
+  const changed = db.prepare(`UPDATE tasks SET decision=?, evidence=?, feedback=?, reviewed=?
+    WHERE id=? AND decision IS NULL AND status='completed'
+      AND NOT EXISTS (SELECT 1 FROM tasks later WHERE later.conversation_id=tasks.conversation_id AND later.rowid>tasks.rowid)`)
+    .run(decision, evidence, feedback, Date.now(), id);
+  if (!changed.changes) throw new Error('Review requires the latest completed, unreviewed round. Reload codex_recent.');
+}
+
+// A rejected review and its replacement round must either both commit or both roll back.
+export function reserveTask(db, job, prompt, review) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (review) recordReview(db, review.id, review);
+    const now = Date.now();
+    db.prepare(`INSERT INTO tasks
+      (id, conversation_id, project, project_key, mode, status, owner, updated, phase, preview,
+       created, criteria, parent_id, request_id, request_hash)
+      VALUES (?, ?, ?, ?, ?, 'running', ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`)
+      .run(job.id, job.conversation, job.project, job.key, job.mode, job.owner, now,
+        prompt.trim().replace(/\s+/g, ' ').slice(0, 160), now, job.criteria, review?.id ?? null,
+        job.requestId, job.requestHash);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    if (error.message.includes('UNIQUE constraint failed: tasks.project_key')) {
+      const running = db.prepare("SELECT id FROM tasks WHERE status='running' AND project_key=?").get(job.key);
+      if (running) throw new Error('Project busy. Use codex_wait with taskId ' + running.id + ' before sending new work.');
+    }
+    throw error;
+  }
+}
