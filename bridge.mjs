@@ -1,11 +1,13 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { isAbsolute, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { openStore, reserveTask, recordReview, replayReview, findRequest, reviewState } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { AppServer } from './app-server.mjs';
 
 const [executable, stateDir, ...allowedPaths] = process.argv.slice(2);
@@ -54,7 +56,9 @@ function publicTask(id) {
 }
 
 function taskView(row, job, detail) {
+  const thread = detail && db.prepare('SELECT thread_id FROM conversations WHERE id=?').get(row.conversation_id);
   return {
+    ...(thread && idPattern.test(thread.thread_id) ? { codexUrl: 'codex://threads/' + thread.thread_id } : {}),
     taskId: row.id, conversationId: row.conversation_id, projectDir: row.project, mode: row.mode, status: row.status,
     phase: row.status === 'running' ? row.phase ?? 'running' : row.status,
     createdAt: row.created ?? row.updated,
@@ -71,7 +75,7 @@ function taskView(row, job, detail) {
     preview: row.preview ?? '',
     canInterrupt: !!(job || queued.has(row.id)),
     canSteer: !!job?.turnId && !job.interruptRequested,
-    ...(detail ? { canContinue: !!db.prepare('SELECT 1 FROM conversations WHERE id=?').get(row.conversation_id) } : {}),
+    ...(detail ? { canContinue: !!thread } : {}),
     ...(detail && row.result !== null ? { result: row.result } : {}),
     ...(detail && row.status === 'running' && (job?.live || row.live) ? { liveOutput: job?.live ?? row.live } : {}),
     ...(detail && row.error ? { error: row.error } : {}),
@@ -154,6 +158,11 @@ function markRunning(job, turnId) {
   db.prepare("UPDATE tasks SET phase='running', started=? WHERE id=?").run(Date.now(), job.id);
 }
 
+function logMessage(job, kind, text) {
+  db.prepare('INSERT INTO messages(task_id,kind,body,at) VALUES(?,?,?,?)')
+    .run(job.id, kind, text.slice(0, maxResult), Date.now());
+}
+
 function receive(method, params) {
   if (!params.threadId) return;
   const job = [...active.values()].find(entry => entry.threadId === params.threadId);
@@ -189,7 +198,10 @@ function receive(method, params) {
     job.lastText = params.item.text;
     if (params.item.phase === 'final_answer') job.finalText = params.item.text;
     recordOutput(job, params.item.text.slice(0, maxResult));
-    if (params.item.phase !== 'final_answer') progress(job);
+    if (params.item.phase !== 'final_answer') {
+      logMessage(job, 'progress', params.item.text);
+      progress(job);
+    }
   }
   if (method === 'turn/completed') {
     const { status, error } = params.turn;
@@ -323,6 +335,17 @@ async function start(args, signal, readOnly, review) {
   reserveTask(db, job, prompt, review);
   const assignment = criteria ? prompt + '\n\nAcceptance criteria:\n' + criteria : prompt;
   queued.set(id, { job, prompt: assignment, existing });
+  // A viewer failure must never change a dispatch result or block the worker.
+  if (background && !review && !readOnly && existsSync(join(import.meta.dirname, 'auto-monitor.flag'))) {
+    try {
+      const viewer = spawn(process.execPath, [join(import.meta.dirname, 'monitor.mjs'), '--auto'], {
+        detached: true, stdio: 'ignore', windowsHide: true,
+        env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^CODEX_/i.test(key))),
+      });
+      viewer.on('error', error => console.error('Monitor:', error.message));
+      viewer.unref();
+    } catch (error) { console.error('Monitor:', error.message); }
+  }
   drainQueue();
   return waitForTask(id, waitSeconds, signal, args.watch);
 }
@@ -405,6 +428,7 @@ async function call(name, args, signal, readOnly) {
       threadId: job.threadId, expectedTurnId: job.turnId, input: textInput(prompt),
     });
     if (response.turnId !== job.turnId) throw new Error('Codex acknowledged a different turn.');
+    logMessage(job, 'steer', prompt);
     return { ...publicTask(id), steeringAcknowledged: true };
   }
   if (name === 'codex_wait') return waitForTask(id, args.waitSeconds ?? 55, signal, args.watch);

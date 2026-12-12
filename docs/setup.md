@@ -1,0 +1,86 @@
+# Windows 安装与项目授权
+
+[首页](../README.md) · [使用手册](usage.md) · [故障排查](troubleshooting.md)
+
+## 准备环境
+
+需要 Windows、本机 Antigravity、PowerShell 7、Node.js 24 或更高版本，以及支持 `app-server` 的原生 Codex CLI。确认 Codex 可以在本机正常使用，模型提供方已配置或账号已登录。安装桥接不需要另建 API 服务，也不需要运行 `npm install`。
+
+打开 **PowerShell 7**，检查版本和当前命令路径。
+
+```powershell
+$PSVersionTable.PSVersion
+node --version
+Get-Command node.exe
+Get-Command codex.exe -All
+```
+
+如果只有 npm 的 `codex.cmd` 或 `codex.ps1`，安装脚本还会查找 npm 包中 Windows x64 的 `codex.exe`。有多个版本时，可以用 `-CodexExecutable` 指定完整路径。安装程序会执行 `codex.exe app-server --help` 检查支持情况，真实模型可用性仍需通过只读派单验证。
+
+## 首次安装
+
+有仓库访问权限时，可用 Git 克隆，也可以解压下载的仓库并在根目录打开 PowerShell 7。
+
+```powershell
+git clone https://github.com/XiaoMa-77/codex-bridges.git
+Set-Location .\codex-bridges
+```
+
+把 `D:\Projects\Demo` 换成**已经存在**的目标项目目录。只需要一个项目时，授权对应文件夹即可。子目录也会被允许。
+
+```powershell
+.\install.ps1 -WorkspaceRoot 'D:\Projects\Demo' -OpenMonitor
+```
+
+- `-OpenMonitor` 表示新派单时自动打开浏览器监看页。全新安装省略它时默认手动打开。以后升级时省略会保留之前的选择。
+- 看到 `Registered codex_bridge` 后，核对 `Allowed projects` 和 `Codex`，确认它们指向预期的目录与可执行文件。
+- 在 Antigravity 刷新 MCP 和技能或开启新会话。按[首页的两步检查](../README.md#第一次使用)先查询历史，再执行只读任务。只在已授权项目中派单。
+- 用 `-ConfigPath` 可以指定其他 Antigravity MCP 配置文件。技能和钩子将装到该配置文件所在目录。执行模块和数据库仍由本机 Windows 用户共享。
+
+## 调整允许的项目目录
+
+在 Antigravity 选择项目只决定工作上下文。桥接另外检查目录解析后的真实路径。`No Project` 时可以查询全部授权范围的历史，派单时应在消息中明确指定已存在的完整路径。
+
+**重新安装会替换整个目录列表。** 想保留原目录并添加一个项目，可在仓库根目录运行下面的代码。把 `$newProject` 改成实际项目路径。使用自定义配置时同步修改 `$configPath`。
+
+```powershell
+$configPath = Join-Path $HOME '.gemini\config\mcp_config.json'
+$entry = (Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json).mcpServers.codex_bridge
+$roots = @($entry.args | Select-Object -Skip 4)
+$roots
+$newProject = 'D:\Projects\SecondProject'
+$all = @(($roots + $newProject) | Select-Object -Unique)
+.\install.ps1 -WorkspaceRoot $all -ConfigPath $configPath -CodexExecutable $entry.args[2]
+```
+
+如果希望缩小范围，直接传完整的保留列表。例如下方命令只保留两个指定项目，并关闭自动弹出监看页。项目文件和历史数据库会保留。
+
+```powershell
+.\install.ps1 -WorkspaceRoot @('D:\Projects\Demo', 'D:\Projects\SecondProject') -OpenMonitor:$false
+```
+
+调整前先处理运行中的任务。更新后让 Antigravity 重新连接 MCP，关闭旧监看标签并重新打开。通过 `codex_recent` 按新目录查询，空结果和目录被拒绝有不同含义。
+
+## 更新与停用
+
+在没有未保存源码改动时，进入仓库执行 `git pull --ff-only`。随后用上面的完整根目录列表重新运行安装脚本。只拉取 Git 代码不会覆盖已经部署在本机的副本。安装程序会检查同名技能和钩子，遇到冲突时先备份并检查用户自定义内容。
+
+- **临时不用**：正常发送消息，不带桥接命令。
+- **关闭自动打开**：安装时加入 `-OpenMonitor:$false`。依然能手动双击 `Open-Monitor.cmd`。
+- **停用桥接**：先结束任务，再到 Antigravity 的 MCP 管理界面禁用或移除 `codex_bridge`。需要清理入口时，备份配置后移除技能目录以及 `hooks.json` 中名为 `codex-bridges-selection` 的条目。保留其他服务和钩子。
+- **数据保留**：停用不会删除任务历史。监看页关闭后服务空闲约 15 分钟退出。如需备份状态目录，先关闭相关执行器和监看服务，确保 SQLite 文件一致。
+
+## 默认文件位置
+
+| 内容 | 路径 |
+| --- | --- |
+| MCP 服务配置 | `%USERPROFILE%\.gemini\config\mcp_config.json` |
+| 本条消息选择检查 | `%USERPROFILE%\.gemini\config\hooks.json` |
+| Antigravity 技能 | `%USERPROFILE%\.gemini\config\skills\codex_bridges\SKILL.md` |
+| 已安装模块、网页与启动器 | `%LOCALAPPDATA%\AntigravityCodex\bridge` |
+| 任务数据库 | `%LOCALAPPDATA%\AntigravityCodex\state\tasks.sqlite` |
+| 执行器启动日志 | `%LOCALAPPDATA%\AntigravityCodex\state\executor-startup.log` |
+
+安装器不会全局批准所有 MCP 工具。Antigravity 的选择钩子只针对六个桥接工具，对带前缀的当前请求返回 `auto_approve`，其他消息返回 `deny`。已有明确权限限制仍可能阻止操作。钩子依赖 Antigravity 启用，直接调用底层 MCP 的其他客户端不经过这道检查。
+
+本机数据库会保存派单内容、验收条件、补充指令、Codex 阶段反馈和结果、操作摘要及验收证据。Codex 的原生会话另行保存。模型调用仍通过各自配置的提供方进行。请勿在任务中粘贴密钥，也不要上传状态目录、监看会话文件、配置或未经脱敏的日志。

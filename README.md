@@ -1,40 +1,92 @@
-# 按需使用 Codex Bridges
+# Codex Bridges
 
-Antigravity 和 Codex 默认各自工作。需要协作时，在 Antigravity 输入框中选择 `/codex_bridges`，把任务写在命令后面。
+在 Windows 上按需连接 Antigravity 和 Codex。你在 Antigravity 发出任务，Codex 在指定项目中执行，Antigravity 跟踪进度、独立核验，发现问题就退回修改。结果仍在原来的 Antigravity 对话里查看。
 
-> /codex_bridges 修复当前项目的 CSV 导出乱码，用中文样例验证后告诉我结果。
+**每条消息单独选择。** 只有以 `/codex_bridges` 开头的消息才启用桥接。下一条普通消息恢复独立工作，直接使用 Codex 的方式不变。
 
-本次任务由 Antigravity 指挥、监督和独立验收，Codex 执行。返工沿用同一个 Codex 会话。下一条消息自动恢复独立模式。要继续委派，在新消息开头再次选择命令，例如「/codex_bridges 继续上次的 CSV 修复，补上回归测试」。直接在 Codex 里工作不受影响。
+[安装与项目授权](docs/setup.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
 
-## 安装与升级
+## 第一次使用
 
-需要 Windows、PowerShell 7、Node.js 24 或以上、支持 app-server 的 Codex CLI 和已登录的账号。在本目录执行，指定允许委派的项目根目录。
+已安装的用户可以直接从第 1 步开始。首次部署请先看 [Windows 安装步骤](docs/setup.md)。
 
-```powershell
-pwsh -NoProfile -File .\install.ps1 -WorkspaceRoot 'D:\Projects'
+### 1. 检查连接
+
+在 Antigravity 新建本机会话。即使底部显示 `No Project`，也可以在输入框发送以下整行。
+
+```text
+/codex_bridges 只用 codex_recent 查询最近 5 条任务，列出执行和验收状态。不要派新任务。
 ```
 
-安装脚本保留底层 MCP 名称 codex_bridge，安装 skills/codex_bridges/SKILL.md 和 hooks.json 中的 codex-bridges-selection。可指定 -ConfigPath 和 -CodexExecutable。旧的默认委派规则和旧技能仅在内容未被用户修改时移除。已有会话如果没有新命令，请刷新技能和 MCP，或打开新会话。
+**成功信号**是 `codex_recent` 返回列表，空列表也正常。这一步读本地记录，不调用 Codex 模型。历史里有 `failed` 表示某次任务失败，不能据此判断本次连接失败。
 
-Antigravity 的 PreToolUse 钩子对六个桥接工具检查当前消息。开头带有独立命令 /codex_bridges 才允许自动调用，其他消息拒绝。明确的用户权限规则仍然生效。选择范围限于当前消息，包含自动监督、验收和返工。若执行时另发新消息，需带上命令才能继续通过桥接跟进或停止。该检查依赖 Antigravity 启用钩子，直接连接 MCP 的其他客户端不受此钩子控制。
+### 2. 确认真能派单
 
-## 一轮任务如何流转
+选择 `This Computer`，点击 `No Project` 选择一个[已授权的本地项目](docs/setup.md#调整允许的项目目录)。在本仓库或其他根目录有 `README.md` 的项目中试一次只读任务。
 
-| 操作 | 行为 |
+```text
+/codex_bridges 请让 Codex 只读提取当前项目 README.md 的第一个一级标题。你再独立读取原文件核对，登记验收结论，告诉我标题和核对结果。不要修改文件。
+```
+
+这一步会使用 Codex 模型。预期看到 `codex_send`、必要时的 `codex_wait` 和最后的 `codex_review`。`completed` 表示这一轮执行结束，**`completed` 和 `accept` 同时出现才表示执行结束且验收通过**。
+
+### 3. 决定下一条消息由谁处理
+
+| 在 Antigravity 输入 | 预期行为 |
 | --- | --- |
-| codex_send | 新任务传 projectDir、prompt、criteria 和唯一 requestId。重试同一请求时复用 requestId，内容改变会被拒绝。默认只读，用户授权修改时用 workspace-write。 |
-| codex_wait | 查看阶段、最新输出、最近 20 项命令或文件变更摘要、执行模型、耗时和最终结果。有验收条件时默认 watch=true，等待期间出现新的命令、文件改动事件或阶段回复会提前返回，Antigravity 继续等待下一次变化。waitSeconds 为 0 时立即返回，上限 60 秒。watch=false 时仅等终态或超时。 |
-| codex_steer | canSteer 为 true 时，向正在执行的轮次补充要求。收到确认表示 Codex 接收了指令，最终效果需复查。 |
-| codex_review | 必填 evidence。accept 通过，blocked 登记阻碍，revise 还需 feedback。退回自动发起同一会话的下一轮，保留原目录、权限和验收条件。相同裁决重试复用原结果。 |
-| codex_recent | 按 projectDir 或 conversationId 查找任务。pendingOnly 筛选运行中和仍需验收的最新轮次。使用 codex_wait 查看细节。 |
-| codex_interrupt | 停止当前轮次。随后用 codex_wait 检查终态，已写入的文件不会自动回滚。 |
+| `解释一下刚才那个标题。` | Antigravity 独立回答 |
+| `/codex_bridges 继续刚才的任务，列出 README 的二级标题并逐项核对。` | 尝试复用上次的 Codex 会话 |
+| `/codex_bridges 另开任务，只读检查当前项目有哪些测试。` | 发起独立任务 |
 
-completed 只代表一轮执行结束。带有 criteria 的任务在完成后进入 pending，须先登记验收才能继续该会话。兼容旧客户端不带 criteria 的追问。升级前已完成的记录标为 untracked。桥接保存验收证据，证据是否充分由 Antigravity 判断。
+斜杠命令是复数 `/codex_bridges`，后面留一个空格。工具列表里的 MCP 服务名是单数 `codex_bridge`。不需要另开桌面工具、手抄任务 ID 或更换 Antigravity 模型。
 
-## 运行边界
+## 实时监看
 
-- MCP 代理通过 Windows 本机命名管道连接后台执行器。发现工具时不会启动后台，首次调用时才启动并复用 Codex App Server，沿用本机 Codex 的模型提供方和模型配置。未指定模型时查询默认模型。后台同时运行至多 3 个不同项目目录的任务，同一目录一次一个，单轮执行上限 15 分钟。
-- 普通断连后，后台执行器仍在运行时可以继续已派出的任务。若宿主关闭时同时终止子进程，未完成任务会中断。自动复查和后续派单需要活跃的 Antigravity 会话。重新打开后可找回任务。Windows 重启或后台退出会停止在途工作，失去心跳的记录在约 90 秒后再次查询时标为失败。
-- 本地记录位于 %LOCALAPPDATA%\AntigravityCodex\state，包含提示摘要、验收条件、输出、操作摘要和验收反馈。不要在指令中放凭据。Codex 会话另由 Codex 管理。
-- 要停用，在 Antigravity 移除 codex_bridge 并移除配置目录下的 skills/codex_bridges 和 hooks.json 中的 codex-bridges-selection 条目。任务数据将保留。
-- 在本目录运行 `node --test` 可离线检查选择开关、按需启动、模拟执行、进度、验收返工和数据库事务。测试使用临时目录，不调用真实模型。
+**双击 [Open-Monitor.cmd](Open-Monitor.cmd)**，默认浏览器会打开本机只读页面。也可以在安装时加 `-OpenMonitor`，让新派单自动打开。已安装旧版本的用户请先[更新本机副本](docs/setup.md#更新与停用)。
+
+| 想看什么 | 到哪里看 |
+| --- | --- |
+| Antigravity 下发了什么，Codex 回了什么 | 左侧选会话，中间看「交流记录」 |
+| 正在执行什么，命令是否成功 | 切换「执行事件」，查看状态、退出码和变更路径 |
+| 为什么退回，改完有没有通过 | 同一会话中按轮次查看验收证据、修改要求和返工结果 |
+| 任务用的模型、权限、耗时和验收条件 | 右侧详情，小窗口下在交流记录下方 |
+| Codex 原生对话 | 会话建立后点「在 Codex 打开」，由 Windows 交给已注册的 Codex 应用 |
+
+页面约每秒检查一次本机记录。它显示**经过桥接的指令和反馈**，不包含助手内部推理、完整终端输出或 Antigravity 私有聊天。旧记录可能只剩派单摘要。原生窗口的实时同步取决于 Codex 客户端，持续监看请使用本页。[了解刷新、隐私和原生跳转](docs/usage.md#使用实时监看页)。
+
+## 常用入口
+
+- [写一条可验收的任务，允许改代码或只读分析](docs/usage.md#让任务可以验收)
+- [查看进度、补充要求、停止或找回任务](docs/usage.md#执行中如何干预)
+- [理解 failed、incomplete、pending 和 revise](docs/usage.md#如何读任务记录)
+- [添加第二个项目，保留原有授权](docs/setup.md#调整允许的项目目录)
+- [排查命令不显示、目录不允许、额度耗尽、连接中断](docs/troubleshooting.md)
+
+## 后端与接口
+
+```mermaid
+flowchart TD
+    U[用户消息] --> A[Antigravity]
+    A -->|普通消息| I[独立处理]
+    A -->|选择 /codex_bridges| H[选择检查与 MCP 代理]
+    H <--> B[本机 Node.js 执行器]
+    B <--> S[(SQLite 任务记录)]
+    B <--> C[Codex App Server]
+    S -->|只读| V[浏览器实时监看]
+    H -->|返回待验收结果| R[Antigravity 独立核验]
+    R -->|退回修改| H
+    R -->|验收通过或遇到阻碍| F[向用户汇报]
+```
+
+[技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行和验收记录。[协议定义](protocol.mjs)列出完整参数。
+
+| 工具 | 用法 |
+| --- | --- |
+| `codex_send` | 新任务传 `projectDir` 和 `prompt`。建议附 `criteria` 与唯一 `requestId`。继续时传 `conversationId`，按本次任务重新选择权限。 |
+| `codex_wait` | 用 `taskId` 读取状态、进度、结果或错误。一次等待结束后，任务仍可能处于 `running`。 |
+| `codex_recent` | 按确切的 `projectDir` 或 `conversationId` 筛选。默认返回 12 条，`limit` 允许 1 至 60。`pendingOnly` 只看运行中或最新待验收轮次。 |
+| `codex_steer` | `canSteer=true` 时，用 `taskId` 和 `prompt` 补充要求。确认收到后仍需核实效果。 |
+| `codex_interrupt` | 请求停止当前执行器管理的任务，随后用 `codex_wait` 确认终态。 |
+| `codex_review` | 提交 `taskId`、`decision` 和 `evidence`。`revise` 还需要 `feedback`，会自动返回新的返工任务。 |
+
+在仓库根目录执行 `node --test` 可运行离线测试，覆盖选择检查、按需启动、模拟执行、验收返工和数据一致性。测试使用临时目录，不消耗模型额度。

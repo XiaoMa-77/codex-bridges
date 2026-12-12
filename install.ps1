@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)] [string[]] $WorkspaceRoot,
     [string] $CodexExecutable,
+    [switch] $OpenMonitor,
     [string] $ConfigPath = (Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json')
 )
 
@@ -78,14 +79,27 @@ $hooks[$gateName] = @{
     })
 }
 
-$modules = @('selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
+$modules = @('monitor.mjs', 'monitor/view.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
 foreach ($module in $modules) {
     & $node --check (Join-Path $PSScriptRoot $module)
     if ($LASTEXITCODE) { throw "Invalid runtime module $module" }
 }
 New-Item -ItemType Directory -Path $installPath, $skillDir -Force | Out-Null
 foreach ($module in $modules) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $module) -Destination $installPath
+    if ($module -notlike 'monitor/*') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $module) -Destination $installPath }
+}
+$viewer = Join-Path $installPath 'monitor'
+New-Item -ItemType Directory -Path $viewer -Force | Out-Null
+foreach ($asset in 'index.html', 'style.css', 'view.js') {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
+}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Open-Monitor.cmd') -Destination $installPath
+@{ configPath = $ConfigPath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installPath 'monitor-config.json') -Encoding utf8
+$flag = Join-Path $installPath 'auto-monitor.flag'
+if ($OpenMonitor) {
+    Set-Content -LiteralPath $flag -Value 'enabled'
+} elseif ($PSBoundParameters.ContainsKey('OpenMonitor') -and (Test-Path -LiteralPath $flag)) {
+    Remove-Item -LiteralPath $flag
 }
 Copy-Item -LiteralPath $sourceSkill -Destination $skillPath
 (Get-FileHash -LiteralPath $skillPath).Hash | Set-Content -LiteralPath $signature -Encoding ascii
@@ -93,7 +107,9 @@ Copy-Item -LiteralPath $sourceSkill -Destination $skillPath
 $tempHooks = "$hooksPath.$([Guid]::NewGuid()).tmp"
 try {
     $hooks | ConvertTo-Json -Depth 60 | Set-Content -LiteralPath $tempHooks -Encoding utf8
-    [IO.File]::Move($tempHooks, $hooksPath, $true)
+    if (-not (Test-Path -LiteralPath $hooksPath) -or (Get-FileHash $hooksPath).Hash -ne (Get-FileHash $tempHooks).Hash) {
+        [IO.File]::Move($tempHooks, $hooksPath, $true)
+    }
 } finally {
     if (Test-Path -LiteralPath $tempHooks) { Remove-Item -LiteralPath $tempHooks }
 }
@@ -127,7 +143,9 @@ New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($ConfigPath)) -F
 $tempConfig = "$ConfigPath.$([Guid]::NewGuid()).tmp"
 try {
     $config | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $tempConfig -Encoding utf8
-    [IO.File]::Move($tempConfig, $ConfigPath, $true)
+    if (-not (Test-Path -LiteralPath $ConfigPath) -or (Get-FileHash $ConfigPath).Hash -ne (Get-FileHash $tempConfig).Hash) {
+        [IO.File]::Move($tempConfig, $ConfigPath, $true)
+    }
 } finally {
     if (Test-Path -LiteralPath $tempConfig) { Remove-Item -LiteralPath $tempConfig }
 }

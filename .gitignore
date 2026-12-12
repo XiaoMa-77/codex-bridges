@@ -12,3 +12,5 @@ hooks.json
 config.json
 .DS_Store
 Thumbs.db
+monitor-*.json
+auto-monitor.flag

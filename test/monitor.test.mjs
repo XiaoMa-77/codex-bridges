@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openStore, reserveTask } from '../store.mjs';
+import { serveMonitor } from '../monitor.mjs';
+
+test('local monitor respects project roots, authentication, live updates and scoped transcripts', async t=>{
+  const state=mkdtempSync(join(tmpdir(),'viewer-'));
+  const db=openStore(state);
+  const project=join(state,'app');
+  const viewer=await serveMonitor(()=>({state,roots:[project]}));
+  const {server,token,origin}=viewer;
+  t.after(async()=>{
+    const closed=once(server,'close');
+    server.close();
+    await closed;
+    db.close();
+    rmSync(state,{recursive:true,force:true,maxRetries:4});
+  });
+  const read=(headers={},options={},path='/api')=>fetch(origin+path,{
+    ...options,headers:{authorization:'Bearer '+token,...headers}});
+  assert.equal(server.address().address,'127.0.0.1');
+  assert.equal((await fetch(origin+'/api')).status,401);
+  assert.equal((await read({origin:'https://example.org'})).status,403);
+  assert.equal((await read({},{method:'POST'})).status,405);
+  assert.deepEqual((await (await read()).json()).tasks,[]);
+  for(const [id,path] of [['one',project],['two',project+'-other']]){
+    reserveTask(db,{id,project:path,key:path,conversation:id,mode:'read-only',
+      owner:'test',criteria:'verify',requestId:id,requestHash:'h'},'x'.repeat(200));
+  }
+  const first=await read({}, {}, '/api?task=two');
+  const snapshot=await first.json();
+  assert.equal(snapshot.tasks.length,1);
+  assert.equal(snapshot.selected,'one');
+  assert.equal(snapshot.rounds[0].assignment.length,200);
+  assert.equal(snapshot.rounds[0].request_hash,undefined);
+  const headers={'if-none-match':first.headers.get('etag')};
+  assert.equal((await read(headers)).status,304);
+  db.prepare("INSERT INTO messages VALUES ('one','steer','New guidance',1)").run();
+  db.prepare("UPDATE tasks SET live='Working' WHERE id='one'").run();
+  const updated=await (await read(headers)).json();
+  assert.equal(updated.rounds[0].messages[0].body,'New guidance');
+  assert.equal(updated.rounds[0].live,'Working');
+});

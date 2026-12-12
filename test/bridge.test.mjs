@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { snapshot } from '../monitor.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -26,6 +28,9 @@ function fixture() {
     const done = params.input[0].text.includes('Supervisor feedback:');
     const event = (name, data) => send({method:name,params:{threadId:params.threadId,...data}});
     event('item/started',{item:{id:'cmd',type:'commandExecution',status:'inProgress'}});
+    for (const text of ['Inspecting', 'Testing', 'Verifying']) {
+      event('item/completed',{item:{type:'agentMessage',phase:'commentary',text}});
+    }
     setTimeout(() => {
       event('item/completed',{item:{type:'agentMessage',phase:'final_answer',text:done?'corrected':'draft'}});
       event('turn/completed',{turn:{id:'turn',status:'completed'}});
@@ -76,7 +81,7 @@ test('discovery does not start a worker or create state', {skip:process.platform
 });
 
 test('progress, review, same-session revision and acceptance over MCP', {timeout:15000},async t=>{
-  const {root,request,call}=client(t);
+  const {root,state,request,call}=client(t);
   await request('initialize');
   const draft=await call('codex_send',{projectDir:root,prompt:'draft',criteria:'corrected',watch:true});
   assert.equal(draft.activity[0].status,'inProgress');
@@ -90,5 +95,15 @@ test('progress, review, same-session revision and acceptance over MCP', {timeout
   assert.equal((await wait(revision)).result,'corrected');
   const verified=await call('codex_review',{taskId:revision.taskId,decision:'accept',evidence:'text matches'});
   assert.equal(verified.reviewStatus,'accept');
+  const db=new DatabaseSync(join(state,'tasks.sqlite'),{readOnly:true});
+  try {
+    const {rounds}=snapshot(db,[root],draft.taskId);
+    assert.equal(rounds.length,2);
+    for(const round of rounds) {
+      assert.deepEqual(round.messages.map(m=>m.body), ['Inspecting','Testing','Verifying']);
+    }
+    assert.equal(rounds[0].feedback,'replace draft');
+    assert.equal(rounds[1].result,'corrected');
+  } finally { db.close(); }
   assert.deepEqual((await call('codex_recent',{pendingOnly:true})).tasks,[]);
 });

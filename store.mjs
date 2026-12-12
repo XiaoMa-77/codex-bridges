@@ -23,13 +23,17 @@ export function openStore(stateDir) {
       phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
       criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
-      reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT',
+      reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT', assignment: 'TEXT',
     })) {
       if (!columns.has(name)) db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
     }
     // Pre-upgrade history has no supervisor and must not appear as outstanding work.
     if (!columns.has('decision')) db.exec("UPDATE tasks SET decision='untracked' WHERE status='completed'");
     db.exec(`
+      CREATE TABLE IF NOT EXISTS messages (
+        task_id TEXT NOT NULL REFERENCES tasks(id), kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS messages_by_task ON messages(task_id, at);
       CREATE UNIQUE INDEX IF NOT EXISTS one_revision ON tasks(parent_id) WHERE parent_id IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS one_request ON tasks(project_key,request_id) WHERE request_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS tasks_by_conversation ON tasks(conversation_id, created);
@@ -86,11 +90,11 @@ export function reserveTask(db, job, prompt, review) {
     const now = Date.now();
     db.prepare(`INSERT INTO tasks
       (id, conversation_id, project, project_key, mode, status, owner, updated, phase, preview,
-       created, criteria, parent_id, request_id, request_hash)
-      VALUES (?, ?, ?, ?, ?, 'running', ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`)
+       created, criteria, parent_id, request_id, request_hash, assignment)
+      VALUES (?, ?, ?, ?, ?, 'running', ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`)
       .run(job.id, job.conversation, job.project, job.key, job.mode, job.owner, now,
         prompt.trim().replace(/\s+/g, ' ').slice(0, 160), now, job.criteria, review?.id ?? null,
-        job.requestId, job.requestHash);
+        job.requestId, job.requestHash, prompt);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
