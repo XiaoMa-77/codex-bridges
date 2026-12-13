@@ -39,7 +39,7 @@ function fixture() {
 }
 
 function client(t, proxy = false) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
   const state = join(root,'state');
   writeFileSync(join(root, 'app-server'), '(' + fixture.toString() + ')();');
   const args = [resolve(import.meta.dirname,'../bridge.mjs'),process.execPath,state,root];

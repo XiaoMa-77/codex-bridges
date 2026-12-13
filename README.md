@@ -1,7 +1,7 @@
 # Codex Bridges
 
 [![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges?style=flat)](https://github.com/XiaoMa-77/codex-bridges/releases)
+[![Release](https://img.shields.io/badge/Release-v2.3.1-0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
 [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)

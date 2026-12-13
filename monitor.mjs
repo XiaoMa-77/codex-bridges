@@ -14,7 +14,7 @@ const build = digest(readFileSync(import.meta.filename));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
-  try { out = realpathSync(p); } catch { /* Keep raw path if target no longer exists. */ }
+  try { out = realpathSync.native(p); } catch { /* Keep raw path if target no longer exists. */ }
   return process.platform === 'win32' ? out.toLowerCase() : out;
 };
 const inside = (root, path) => {
@@ -98,7 +98,7 @@ function settings() {
   const pointer=join(import.meta.dirname,'monitor-config.json');
   const file=existsSync(pointer)?read(pointer).configPath:join(homedir(),'.gemini','config','mcp_config.json');
   const args=read(file).mcpServers.codex_bridge.args;
-  return {state:args[3], roots:args.slice(4).map(root=>realpathSync(root))};
+  return {state:args[3], roots:args.slice(4).map(root=>realpathSync.native(root))};
 }
 
 async function launch() {
