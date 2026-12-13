@@ -13,12 +13,23 @@ $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1)
 if ($LASTEXITCODE) { throw 'Node.js 24 or newer is required.' }
 
 if (-not $CodexExecutable) {
-    $npmCodex = Join-Path $env:APPDATA 'npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe'
-    $CodexExecutable = if (Test-Path -LiteralPath $npmCodex -PathType Leaf) {
-        $npmCodex
-    } else {
-        (Get-Command codex.exe -CommandType Application | Select-Object -First 1).Source
+    $arch = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+    $target = if ($arch -eq 'arm64') { 'aarch64' } else { 'x86_64' }
+    $bins = @((Join-Path $env:APPDATA 'npm'))
+    $shim = Get-Command codex.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($shim) { $bins = @((Split-Path $shim.Source -Parent)) + $bins }
+    $candidates = foreach ($bin in ($bins | Select-Object -Unique)) {
+        foreach ($prefix in 'node_modules\@openai\codex\node_modules\@openai', 'node_modules\@openai') {
+            foreach ($subdir in 'bin','codex') {
+                Join-Path $bin "$prefix\codex-win32-$arch\vendor\$target-pc-windows-msvc\$subdir\codex.exe"
+            }
+        }
     }
+    $CodexExecutable = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $CodexExecutable) {
+        $CodexExecutable = (Get-Command codex.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    }
+    if (-not $CodexExecutable) { throw '未找到 Codex CLI，请先安装或指定原生 codex.exe 的完整路径。' }
 }
 $codex = (Resolve-Path -LiteralPath $CodexExecutable).Path
 if ([IO.Path]::GetExtension($codex) -ne '.exe') { throw 'Set -CodexExecutable to the native codex.exe.' }
@@ -90,7 +101,7 @@ foreach ($module in $modules) {
 }
 $viewer = Join-Path $installPath 'monitor'
 New-Item -ItemType Directory -Path $viewer -Force | Out-Null
-foreach ($asset in 'index.html', 'style.css', 'view.js') {
+foreach ($asset in 'index.html', 'style.css', 'view.js', 'antigravity.svg', 'codex.svg', 'LICENSE-lobe-icons.txt') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Open-Monitor.cmd') -Destination $installPath

@@ -23,6 +23,11 @@ test('local monitor respects project roots, authentication, live updates and sco
   const read=(headers={},options={},path='/api')=>fetch(origin+path,{
     ...options,headers:{authorization:'Bearer '+token,...headers}});
   assert.equal(server.address().address,'127.0.0.1');
+  for(const icon of ['codex','antigravity']) {
+    const response=await fetch(origin+'/'+icon+'.svg');
+    assert.match(response.headers.get('content-type'),/^image\/svg\+xml/);
+    assert.match(await response.text(),/<svg /);
+  }
   assert.equal((await fetch(origin+'/api')).status,401);
   assert.equal((await read({origin:'https://example.org'})).status,403);
   assert.equal((await read({},{method:'POST'})).status,405);

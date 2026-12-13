@@ -1,38 +1,75 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="porcelain">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Codex Bridges · 实时监看</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/style.css">
-<script src="/view.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Codex Bridges · 实时监看</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/view.js" defer></script>
 </head>
-<body>
-<aside>
-  <h1><svg width="34" height="32" viewBox="0 0 34 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="M2 22h30M6 26V7m22 19V7M2 10c2 0 3-1 4-3 5 14 17 14 22 0 1 2 2 3 4 3M11 15v7m6-5v5m6-7v7"/></svg>Codex Bridges</h1>
-  <label><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.8"/><path d="m12.5 12.5 5 5"/></svg><input id="search" type="search" placeholder="搜索项目或任务" aria-label="搜索项目或任务"></label>
-  <div class="sideTitle">最近会话 <span id="count"></span><button id="latest">跟随最新</button></div>
-  <nav id="list" aria-label="最近会话"></nav>
-  <footer><span>本机只读</span><span>127.0.0.1</span></footer>
-</aside>
-<main>
-  <header><button id="menu" aria-label="切换会话列表">☰</button><b>实时监看</b><span class="line"></span><span id="sync" role="status">正在连接</span><span id="time"></span><button id="pause">暂停刷新</button></header>
-  <div id="notice" hidden role="alert"></div>
-  <section id="empty"><h2>等待桥接任务</h2><p>在 Antigravity 里发送 <code>/codex_bridges</code> 和任务要求。<br>派单后，你可以在这里跟进执行与验收。</p></section>
-  <section id="workspace" hidden>
-    <div id="heading"><div><h2 id="title"></h2><div id="path"></div></div><a id="native" hidden>在 Codex 打开 ↗</a></div>
-    <div class="grid">
-      <article>
-        <div class="tabs"><button id="chat" class="chosen">交流记录</button><button id="events">执行事件</button><button id="follow">跟随更新</button></div>
-        <div id="feed" tabindex="0"></div>
-      </article>
-      <div class="details">
-        <section id="state"></section>
-        <section id="criteria"></section>
-        <section id="metadata"></section>
-      </div>
+<body class="still">
+  <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="check-icon" viewBox="0 0 24 24"><path d="m5 12 5 5L20 6"/></symbol>
+    <symbol id="arrow-icon" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+    <symbol id="pulse-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="chat-icon" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-6 3v-4a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z"/><path d="M8 9h8m-8 4h5"/></symbol>
+  </svg>
+  <div id="shade" aria-hidden="true"></div>
+  <aside id="sidebar" aria-label="会话导航">
+    <h1><svg class="bridge" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="aurora" x2="1" y2="1"><stop stop-color="#42dfc0"/><stop offset="1" stop-color="#9a95ff"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#aurora)"/><path d="M6 24h28M10 29V12m20 17V12M6 16l4-2q10 14 20 0l4 2M16 20v4m8-4v4" stroke="#101626" stroke-width="2.2" fill="none"/></svg>Codex Bridges</h1>
+    <label class="searchBox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input id="search" type="search" placeholder="搜索项目或任务" aria-label="搜索项目或任务" aria-keyshortcuts="/"><kbd>/</kbd></label>
+    <div id="filters" class="switch" role="group" aria-label="筛选会话">
+      <button data-filter="all" aria-pressed="true">全部<span>0</span></button>
+      <button data-filter="working" aria-pressed="false">执行中<span>0</span></button>
+      <button data-filter="pending" aria-pressed="false">待验收<span>0</span></button>
     </div>
-  </section>
-</main>
-</body></html>
+    <div class="sideTitle">最近会话 <span id="count">0</span><button id="latest" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg>跟随最新</button></div>
+    <nav id="list" aria-label="最近会话"></nav>
+    <footer><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m9 12 2 2 4-5"/></svg>本机只读 <span>127.0.0.1</span></footer>
+  </aside>
+  <main>
+    <header>
+      <button id="menu" class="icon" aria-label="切换会话列表" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <svg viewBox="0 0 24 24" class="signal" aria-hidden="true"><use href="#pulse-icon"/></svg><b>协作监看</b>
+      <span id="sync" role="status">正在连接</span><time id="time"></time>
+      <button id="theme" class="icon" aria-label="深色模式" aria-pressed="true" aria-keyshortcuts="T"><svg viewBox="0 0 24 24" class="sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg viewBox="0 0 24 24" class="moon" aria-hidden="true"><path d="M21 14A9.3 9.3 0 0 1 10 3a9.3 9.3 0 1 0 11 11Z"/></svg></button>
+      <button id="pause" aria-pressed="false" aria-keyshortcuts="P" title="暂停或恢复刷新 (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="m6 4 13 8-13 8Z"/></svg><span>暂停刷新</span></button>
+    </header>
+    <div id="notice" hidden role="alert"></div>
+    <section id="empty"><div class="duo"><i class="avatar lead"></i><i class="avatar worker"></i></div><h2>等待桥接任务</h2><p>在 Antigravity 里发送 <code>/codex_bridges</code> 和任务要求。<br>派单后，你可以在这里跟进执行与验收。</p></section>
+    <section id="workspace" hidden>
+      <div id="heading">
+        <div class="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg></div>
+        <div class="project"><h2 id="title"></h2><div class="location"><span id="path"></span><button id="copyPath" class="icon" title="复制项目路径" aria-label="复制项目路径"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#copy-icon"/></svg></button></div></div>
+        <a id="native" hidden>在 Codex 打开<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      </div>
+      <section id="timings" class="panel" aria-label="本轮耗时">
+        <div class="metric" title="从派单到执行结束，含排队和启动，不含验收"><span>本轮用时</span><b>—</b></div>
+        <div class="metric queue" title="从派单到开始启动执行器"><span>排队</span><b>—</b></div>
+        <div class="metric launch" title="从开始启动到进入执行"><span>启动</span><b>—</b></div>
+        <div class="metric first" title="从执行开始到首次文字输出，已计入执行用时"><span>首次输出</span><b>—</b></div>
+        <div class="metric run" title="从进入执行到返回结果"><span>执行用时</span><b>—</b></div>
+        <div class="metric" title="执行结束到登记验收，不计入本轮用时"><span>验收等待</span><b>—</b></div>
+        <div id="track" aria-hidden="true" title="已用时间分布 · 排队 / 启动 / 执行，刻度为首次输出"><i class="queue"></i><i class="launch"></i><i class="run"></i><i class="first" hidden></i></div>
+      </section>
+      <div class="grid">
+        <article class="panel">
+          <div class="bar"><div class="tabs" role="group" aria-label="记录视图"><button id="chat" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg>交流记录</button><button id="events" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行事件</button></div>
+            <button id="follow" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg>跟随更新</button></div>
+          <div id="feed" tabindex="0" aria-label="协作记录"></div>
+          <button id="jump" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg><span></span></button>
+        </article>
+        <section class="panel eventPanel"><div class="bar"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行时间线 <span id="eventCount"></span></h3><div id="scope" class="switch" role="group" aria-label="时间线范围"><button aria-pressed="true">本轮</button><button aria-pressed="false">全部</button></div></div><div id="activity" tabindex="0" aria-label="执行时间线"></div></section>
+        <div class="details">
+          <section id="state" class="panel"><div class="bar"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>任务进度</h3><span id="badge"></span></div><ol id="steps"></ol><p id="hint" hidden></p></section>
+          <section id="criteria" class="panel"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5a1 1 0 0 0-1 1v14h16V6a1 1 0 0 0-1-1h-3M8 11h8m-8 4h5"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg>验收条件</h3><div id="requirements"></div></section>
+          <section id="metadata" class="panel"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>本轮信息</h3><dl></dl></section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="toast" role="status"></div>
+</body>
+</html>

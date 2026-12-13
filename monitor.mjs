@@ -10,6 +10,7 @@ import { idPattern } from './protocol.mjs';
 import { reviewState } from './store.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
+const build = digest(readFileSync(import.meta.filename));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const inside = (root, path) => {
   const rel = relative(root, path);
@@ -32,6 +33,7 @@ export function snapshot(db, roots, requested) {
   const rounds = db.prepare('SELECT t.*,c.thread_id FROM tasks t LEFT JOIN conversations c ON c.id=t.conversation_id WHERE t.conversation_id=? ORDER BY t.rowid')
     .all(selected.conversation).filter(r=>r.project===selected.project).map(r=>({
       id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
+      launching:r.launching, serverReady:r.server_ready, firstOutput:r.first_output, cold:r.cold,
       mode:r.mode, model:r.model, status:r.status, phase:r.phase, review:reviewState(r), reviewed:r.reviewed,
       assignment:r.assignment || r.preview, summaryOnly:!r.assignment, criteria:r.criteria, parent:r.parent_id,
       messages:messages ? messages.all(r.id) : [], live:r.live, result:r.result, truncated:!!r.truncated,
@@ -43,7 +45,11 @@ export function snapshot(db, roots, requested) {
 
 export async function serveMonitor(config) {
   const token = randomBytes(32).toString('hex');
-  const assets = new Map([['/','index.html'],['/style.css','style.css'],['/view.js','view.js']]);
+  const assets = new Map([
+    ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],
+    ['/view.js', ['view.js','text/javascript']], ['/codex.svg', ['codex.svg','image/svg+xml']],
+    ['/antigravity.svg', ['antigravity.svg','image/svg+xml']],
+  ]);
   let db, origin, lastSeen = 0;
   const server = createServer((req,res)=>{
     const reply = (code,data,type='application/json')=>{
@@ -56,10 +62,10 @@ export async function serveMonitor(config) {
     if (req.method!=='GET') return reply(405,'{}');
     try {
       if (assets.has(req.url)) {
-        const type = req.url==='/'?'text/html':req.url.endsWith('css')?'text/css':'text/javascript';
-        return reply(200,readFileSync(join(import.meta.dirname,'monitor',assets.get(req.url))),type);
+        const [file,type] = assets.get(req.url);
+        return reply(200,readFileSync(join(import.meta.dirname,'monitor',file)),type);
       }
-      if (req.url==='/ping') return reply(200, JSON.stringify({proof:digest(token), active:Date.now()-lastSeen<30000}));
+      if (req.url==='/ping') return reply(200, JSON.stringify({build,proof:digest(token), active:Date.now()-lastSeen<30000}));
       if (req.headers.authorization!=='Bearer '+token) return reply(401,'{}');
       const url = new URL(req.url,origin);
       if (url.pathname!=='/api') return reply(404,'{}');
@@ -99,7 +105,7 @@ async function launch() {
     const prior=read(file);
     if (/^http:\/\/127\.0\.0\.1:\d+$/.test(prior.origin) && /^[a-f0-9]{64}$/.test(prior.token)) {
       const ping=await fetch(prior.origin+'/ping',{redirect:'error',signal:AbortSignal.timeout(1200)}).then(r=>r.json());
-      if(ping.proof===digest(prior.token)){
+      if(ping.build===build && ping.proof===digest(prior.token)){
         if(ping.active && process.argv.includes('--auto')) return;
         session=prior;
       }

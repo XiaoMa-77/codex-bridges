@@ -75,7 +75,7 @@ export function discovery(method, params, tools) {
   const versions = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
   return {
     protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions.at(-1),
-    capabilities: { tools: {} }, serverInfo: { name: 'antigravity-codex', version: '2.2.0' },
+    capabilities: { tools: {} }, serverInfo: { name: 'antigravity-codex', version: '2.3.0' },
     instructions,
   };
 }

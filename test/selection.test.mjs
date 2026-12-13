@@ -2,17 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decide } from '../selection.mjs';
 
-const bridge = (op, text) => decide({
-  toolCall: { name: 'mcp_codex_bridge_codex_' + op, args: {prompt: '/codex_bridges from tool'} },
+const bridge = (op, text, args = { prompt: '/codex_bridges from tool' }) => decide({
+  toolCall: { name: 'mcp_codex_bridge_codex_' + op, args },
   conversationId: 'one',
   lastUserInput: text,
 }).decision;
 
-test('bridge selection lasts for just one prompt, including review and retries', () => {
-  for (const op of ['send', 'recent', 'wait', 'review', 'steer', 'interrupt']) {
+test('bridge selection lasts for just one prompt, including revise retries', () => {
+  for (const op of ['send', 'recent', 'wait', 'steer', 'interrupt']) {
     assert.equal(bridge(op, '自己处理'), 'deny');
     assert.equal(bridge(op, '/codex_bridges 检查文件'), 'auto_approve');
     assert.equal(bridge(op, '继续上一项'), 'deny');
+  }
+  assert.equal(bridge('review', '自己处理', { decision: 'revise' }), 'deny');
+  assert.equal(bridge('review', '自己处理', {}), 'deny');
+  assert.equal(bridge('review', '/codex_bridges 退回修改', { decision: 'revise' }), 'auto_approve');
+});
+
+test('final review closure (accept or blocked) does not require repeating /codex_bridges', () => {
+  for (const decision of ['accept', 'blocked']) {
+    assert.equal(bridge('review', '好了直接验收', { decision }), 'auto_approve');
+    assert.equal(bridge('review', '', { decision }), 'auto_approve');
   }
 });
 

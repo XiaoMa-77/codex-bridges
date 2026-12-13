@@ -6,6 +6,12 @@
 
 需要 Windows、本机 Antigravity、PowerShell 7、Node.js 24 或更高版本，以及支持 `app-server` 的原生 Codex CLI。确认 Codex 可以在本机正常使用，模型提供方已配置或账号已登录。安装桥接不需要另建 API 服务，也不需要运行 `npm install`。
 
+### 使用安装向导
+
+完整解压 ZIP，双击根目录的 `Install.cmd`。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.md#第一次使用)检查连接，无需重复运行下面的安装命令。
+
+### 使用命令行
+
 打开 **PowerShell 7**，检查版本和当前命令路径。
 
 ```powershell
@@ -81,6 +87,6 @@ $all = @(($roots + $newProject) | Select-Object -Unique)
 | 任务数据库 | `%LOCALAPPDATA%\AntigravityCodex\state\tasks.sqlite` |
 | 执行器启动日志 | `%LOCALAPPDATA%\AntigravityCodex\state\executor-startup.log` |
 
-安装器不会全局批准所有 MCP 工具。Antigravity 的选择钩子只针对六个桥接工具，对带前缀的当前请求返回 `auto_approve`，其他消息返回 `deny`。已有明确权限限制仍可能阻止操作。钩子依赖 Antigravity 启用，直接调用底层 MCP 的其他客户端不经过这道检查。
+安装器不会全局批准所有 MCP 工具。Antigravity 的选择钩子只针对六个桥接工具，对带前缀的当前请求返回 `auto_approve`。没有前缀时，只有 `codex_review` 的 `accept` 和 `blocked` 会自动获准，其他桥接调用（包括 `revise` 返工）均被拒绝。已有明确权限限制仍可能阻止操作。钩子依赖 Antigravity 启用，直接调用底层 MCP 的其他客户端不经过这道检查。
 
 本机数据库会保存派单内容、验收条件、补充指令、Codex 阶段反馈和结果、操作摘要及验收证据。Codex 的原生会话另行保存。模型调用仍通过各自配置的提供方进行。请勿在任务中粘贴密钥，也不要上传状态目录、监看会话文件、配置或未经脱敏的日志。

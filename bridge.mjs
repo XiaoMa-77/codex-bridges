@@ -173,12 +173,31 @@ function receive(method, params) {
   if (method === 'item/started' || method === 'item/completed') {
     const item = params.item;
     if (item?.type === 'commandExecution' || item?.type === 'fileChange') {
-      const event = { type: item.type, status: item.status, at: Date.now() };
+      const old = job.activity.find(entry => entry.id === item.id);
+      const now = Date.now();
+      const event = { type: item.type, status: item.status, at: now,
+        startedAt: old?.startedAt ?? (method === 'item/started' ? now : null),
+        endedAt: method === 'item/completed' ? now : null,
+        durationMs: Number.isFinite(item.durationMs) ? item.durationMs : null,
+      };
       if (item.type === 'fileChange') {
         event.paths = (item.changes ?? []).slice(0, 20).map(change => change.path);
       } else {
         event.exitCode = item.exitCode;
         event.actions = (item.commandActions ?? []).map(action => action.type).slice(0, 5);
+        // Record only a category, never raw shell text or arguments.
+        const categories = [
+          [/\b(playwright|puppeteer)\b/i, '浏览器自动化'],
+          [/\b(?:npm|pnpm|yarn)\s+(?:run\s+)?build\b/i, '构建项目'],
+          [/\b(?:pytest|vitest|jest|npm test|node --test|cargo test)\b/i, '运行测试'],
+          [/\bapply_patch\b/i, '应用文件补丁'],
+          [/\bgit\s+(?:status|diff|log)\b/i, '检查代码变更'],
+          [/\bnode --check\b/i, '检查 JavaScript 语法'],
+          [/\b(?:Get-Content|cat|head|tail)\b/i, '读取文件'],
+          [/\b(?:Get-ChildItem|ls|dir)\b/i, '浏览项目目录'],
+          [/\b(?:rg|grep|Select-String)\b/i, '搜索项目内容'],
+        ];
+        event.label = categories.find(([pattern]) => pattern.test(item.command ?? ''))?.[1] ?? old?.label;
       }
       job.activity = job.activity.filter(entry => entry.id !== item.id);
       job.activity.push({ id: item.id, ...event });
