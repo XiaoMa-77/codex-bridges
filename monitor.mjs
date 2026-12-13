@@ -12,8 +12,13 @@ import { reviewState } from './store.mjs';
 const digest = text => createHash('sha256').update(text).digest('hex');
 const build = digest(readFileSync(import.meta.filename));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+const canonical = p => {
+  let out = p;
+  try { out = realpathSync(p); } catch { /* Keep raw path if target no longer exists. */ }
+  return process.platform === 'win32' ? out.toLowerCase() : out;
+};
 const inside = (root, path) => {
-  const rel = relative(root, path);
+  const rel = relative(canonical(root), canonical(path));
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep);
 };
 

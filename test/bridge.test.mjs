@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -39,7 +39,7 @@ function fixture() {
 }
 
 function client(t, proxy = false) {
-  const root = mkdtempSync(join(tmpdir(), 'bridge-e2e-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
   const state = join(root,'state');
   writeFileSync(join(root, 'app-server'), '(' + fixture.toString() + ')();');
   const args = [resolve(import.meta.dirname,'../bridge.mjs'),process.execPath,state,root];
