@@ -1,5 +1,11 @@
 # Codex Bridges
 
+[![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges?style=flat)](https://github.com/XiaoMa-77/codex-bridges/releases)
+[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 在 Windows 上按需连接 Antigravity 和 Codex。你在 Antigravity 发出任务，Codex 在指定项目中执行，Antigravity 跟踪进度、独立核验，发现问题就退回修改。结果仍在原来的 Antigravity 对话里查看。
 
 **按需派单。** 在消息开头加 `/codex_bridges`，让 Antigravity 调用 Codex。普通消息不会派单或触发返工。已有任务的验收结论（通过或受阻）可以不带前缀登记。
