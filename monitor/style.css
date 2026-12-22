@@ -63,7 +63,7 @@ main,#workspace,article,aside {min-height:0;min-width:0;display:flex;flex-direct
 /* 04 · Sidebar / search / filters */
 aside {background:linear-gradient(155deg,color-mix(in srgb,var(--worker) 5%,transparent),transparent 34%),var(--rail);padding:0 17px;border-right:1px solid var(--edge)}
 h1 {gap:11px;font-size:20px;font-weight:650;letter-spacing:-.035em;height:84px;flex:none;padding-inline:4px}
-.bridge {width:36px;height:36px;stroke:none;filter:drop-shadow(0 3px 9px #40bfb724)}
+.bridge {width:38px;height:38px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 5px #3266a91c)}
 .searchBox {height:41px;flex:none;gap:9px;color:var(--muted);background:var(--well);border:1px solid var(--edge);padding:0 11px;border-radius:11px;transition:border-color .2s,box-shadow .2s}
 .searchBox:focus-within {border-color:var(--worker);box-shadow:0 0 0 3px color-mix(in srgb,var(--worker) 13%,transparent)}
 #search {flex:1;font-size:13px;color:var(--ink)}

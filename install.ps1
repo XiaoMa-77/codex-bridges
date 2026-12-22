@@ -164,7 +164,7 @@ foreach ($module in $modules) {
 }
 $viewer = Join-Path $installPath 'monitor'
 New-Item -ItemType Directory -Path $viewer -Force | Out-Null
-foreach ($asset in 'index.html', 'style.css', 'view.js', 'antigravity.svg', 'codex.svg', 'LICENSE-lobe-icons.txt') {
+foreach ($asset in 'index.html', 'style.css', 'view.js', 'antigravity.svg', 'codex.svg', 'brand.svg', 'brand.ico', 'LICENSE-lobe-icons.txt') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'extract.py') -Destination $installPath

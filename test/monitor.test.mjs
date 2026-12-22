@@ -23,11 +23,15 @@ test('local monitor respects project roots, authentication, live updates and sco
   const read=(headers={},options={},path='/api')=>fetch(origin+path,{
     ...options,headers:{authorization:'Bearer '+token,...headers}});
   assert.equal(server.address().address,'127.0.0.1');
-  for(const icon of ['codex','antigravity']) {
+  for(const icon of ['codex','antigravity','brand']) {
     const response=await fetch(origin+'/'+icon+'.svg');
     assert.match(response.headers.get('content-type'),/^image\/svg\+xml/);
     assert.match(await response.text(),/<svg /);
   }
+  const favicon=await fetch(origin+'/brand.ico');
+  assert.match(favicon.headers.get('content-type'),/^image\/x-icon/);
+  assert.equal(new Uint8Array(await favicon.arrayBuffer())[2],1);
+  assert.match(await (await fetch(origin+'/')).text(),/src="\/brand.svg"/);
   assert.equal((await fetch(origin+'/api')).status,401);
   assert.equal((await read({origin:'https://example.org'})).status,403);
   assert.equal((await read({},{method:'POST'})).status,405);
@@ -65,4 +69,17 @@ test('local monitor respects project roots, authentication, live updates and sco
   for(const index of [1,2])assert.equal((await read({},{},url+index)).status,404);
   db.prepare('UPDATE tasks SET project=? WHERE id=?').run(project+'-other',id);
   assert.equal((await read({},{},url+'0')).status,404);
+});
+
+test('monitor reuse preserves an authorized tab on a free loopback port',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'viewer-reconnect-'));
+  const config=()=>({state,roots:[]});
+  const first=await serveMonitor(config);
+  const port=first.server.address().port;
+  const closed=once(first.server,'close'); first.server.close(); await closed;
+  const next=await serveMonitor(config,{port,token:first.token});
+  t.after(async()=>{const ended=once(next.server,'close');next.server.close();await ended;rmSync(state,{recursive:true,force:true});});
+  assert.equal(next.origin,first.origin);
+  assert.equal(next.token,first.token);
+  assert.equal((await fetch(next.origin+'/api',{headers:{Authorization:'Bearer '+first.token}})).status,200);
 });

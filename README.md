@@ -1,7 +1,9 @@
+<p align="center"><img src="monitor/brand.svg" alt="Codex Bridges — The Span" width="112"></p>
+
 # Codex Bridges
 
 [![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v3.0.0-0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
+[![Release](https://img.shields.io/badge/Version-v3.0.1-0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
 [![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -19,7 +21,9 @@
 
 [安装与项目授权](docs/setup.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
 
-## 页面展示
+## 品牌与页面展示
+
+统一品牌标识 The Span：两块相向延伸的结构围成共享空间，象征双向委派与证据共享。[SVG](monitor/brand.svg) · [Windows ICO](monitor/brand.ico)。
 
 以下截图使用示例任务，展示同一次派单的两种视图。
 
@@ -34,6 +38,18 @@
 切换到「执行事件」可查看文件变更、测试起止时间和退出码。顶部单独列出排队、启动、首次输出和执行用时。
 
 ![深色执行时间线，展示文件变更、已完成的桌面测试和运行中的移动端检查](docs/images/events.png)
+
+## Windows 独立桌面端
+
+安装基础桥接后，双击 [Install-Desktop.cmd](Install-Desktop.cmd)。安装器生成独立的 CodexBridges.exe 和带正式图标的桌面快捷方式；程序、缓存和下载文件位于非系统盘安装目录。
+
+桌面端使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) 直接复用网页的同一套资源与任务数据库，而不是重写页面。支持窗口缩放、高 DPI、深浅主题、实时交流记录、附件卡片、光标拖尾、聚光和一键关闭特效。关闭窗口不会停止模型任务；监看连接断开时会尝试重新连接。
+
+[桌面端安装及验证说明](desktop-host/README.md)。
+
+**独立桌面端实测（演示任务，宽屏布局）**
+
+![桌面端 WebView2 实时监看页面，与网页版共用同一套前端](docs/images/desktop.png)
 
 ## 第一次使用 Antigravity 派单
 

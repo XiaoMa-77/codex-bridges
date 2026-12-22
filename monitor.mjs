@@ -10,7 +10,7 @@ import { idPattern } from './protocol.mjs';
 import { reviewState } from './store.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(readFileSync(import.meta.filename));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','brand.svg','brand.ico'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -50,12 +50,12 @@ export function snapshot(db, roots, requested) {
   return { tasks, rounds, selected:selected.id };
 }
 
-export async function serveMonitor(config) {
-  const token = randomBytes(32).toString('hex');
+export async function serveMonitor(config, {port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
     ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],
     ['/view.js', ['view.js','text/javascript']], ['/codex.svg', ['codex.svg','image/svg+xml']],
     ['/antigravity.svg', ['antigravity.svg','image/svg+xml']],
+    ['/brand.svg', ['brand.svg','image/svg+xml']], ['/brand.ico', ['brand.ico','image/x-icon']],
   ]);
   let db, origin, lastSeen = 0;
   const server = createServer((req,res)=>{
@@ -106,7 +106,7 @@ export async function serveMonitor(config) {
       reply(200,value);
     } catch { reply(503,'{"error":"unavailable"}'); }
   });
-  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
   origin='http://127.0.0.1:'+server.address().port;
   server.on('close',()=>db?.close());
   return {server,origin,token};
@@ -123,10 +123,13 @@ async function launch() {
   const {state}=settings();
   mkdirSync(state,{recursive:true});
   const file=join(state,'monitor-session.json');
-  let session;
+  let session, previous;
   try {
     const prior=read(file);
     if (/^http:\/\/127\.0\.0\.1:\d+$/.test(prior.origin) && /^[a-f0-9]{64}$/.test(prior.token)) {
+      const port=Number(new URL(prior.origin).port);
+      if(!Number.isInteger(port) || port<1 || port>65535)throw Error('Invalid monitor port');
+      previous={port,token:prior.token};
       const ping=await fetch(prior.origin+'/ping',{redirect:'error',signal:AbortSignal.timeout(1200)}).then(r=>r.json());
       if(ping.build===build && ping.proof===digest(prior.token)){
         if(ping.active && process.argv.includes('--auto')) return;
@@ -135,8 +138,13 @@ async function launch() {
     }
   } catch { /* No live viewer. */ }
   if(!session) {
-    const {origin,token}=await serveMonitor(settings);
-    session={origin,token};
+    let viewer;
+    if(previous){
+      try { viewer=await serveMonitor(settings,previous); }
+      catch(error){if(error.code!=='EADDRINUSE')throw error;}
+    }
+    viewer??=await serveMonitor(settings);
+    session={origin:viewer.origin,token:viewer.token};
     writeFileSync(file,JSON.stringify(session),{mode:0o600});
   }
   if(!process.argv.includes('--no-browser')) {
