@@ -8,11 +8,11 @@
 
 ### 完整安装（网页 + 桌面 App）
 
-解压仓库后双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和桌面快捷方式安装。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
+从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并完整解压，双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和桌面快捷方式安装。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
 
 ### 使用安装向导
 
-完整解压 ZIP，双击根目录的 `Install.cmd`。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.md#第一次使用-antigravity-派单)检查连接，无需重复运行下面的安装命令。
+完整解压 ZIP，双击根目录的 `Install-Full.cmd`（仅需网页监看时使用 `Install.cmd`）。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.md#第一次使用-antigravity-派单)检查连接，无需重复运行下面的安装命令。
 
 ### 使用命令行
 

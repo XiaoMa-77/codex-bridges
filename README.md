@@ -18,7 +18,7 @@
 | Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
 | Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
 
-**快速部署** · [下载最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest)，完整解压后双击 `Install.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、已登录的 Codex CLI 和 Antigravity。双向使用还需要已登录且支持流式输入的 `agy.exe`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
+**快速部署（网页 + 桌面 App）** · [下载最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 中的版本 ZIP，完整解压后双击 `Install-Full.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、.NET Framework 4.8、WebView2 Runtime、已登录的 Codex CLI 和 Antigravity，以及可写的非系统 NTFS 固定盘；双向使用还需要已登录且支持流式输入的 `agy.exe`。仅需要网页时使用 `Install.cmd`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
 
 桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
 
@@ -46,13 +46,13 @@
 
 首次使用推荐完整安装。Windows 机器需提前装好 PowerShell 7、Node.js 24+、Codex CLI、Antigravity（双向委派还需 agy.exe），在自己的账号中登录两边软件；桌面 App 需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。至少有一个可写的非系统 NTFS 固定盘。
 
-1. 从有访问权限的 GitHub 仓库下载 ZIP 并解压到非系统盘，或使用 Git 克隆。
+1. 从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并解压到非系统盘，也可使用 Git 克隆。
 2. 在解压后的仓库根目录运行：
 
     .\Install-Full.cmd
 
 3. 安装向导选择允许访问的项目目录，确认安装。完成后从桌面快捷方式打开 Codex Bridges，或双击 Open-Monitor.cmd 打开浏览器监看。
-4. 重新打开 Antigravity 和 Codex 会话，分别使用 /codex_bridges 与 $codex-bridges 测试。无须消耗模型额度可调用 codex_recent / agy_recent。
+4. 重新打开 Antigravity 和 Codex 会话，分别使用 /codex_bridges 与 $codex-bridges 测试。分别调用 `codex_recent` 和 `agy_recent` 检查双向连接，返回空列表也正常；这一步无须消耗模型额度。确认桌面快捷方式和 `Open-Monitor.cmd` 均能打开监看界面。
 
 网页和桌面端共享同一个本机任务数据库，同时打开也不会重复执行任务。若只要网页，仍可运行 Install.cmd；若只为已有桥接补装 App，则运行 Install-Desktop.cmd。
 
@@ -70,7 +70,7 @@
 
 ## 第一次使用 Antigravity 派单
 
-首次部署请先[准备运行环境](docs/setup.md#准备环境)，完整解压项目，双击 [Install.cmd](Install.cmd)，按提示选择允许访问的项目目录。已安装的用户可以直接从第 1 步开始。
+首次部署请先[准备运行环境](docs/setup.md#准备环境)，完整解压项目，双击 [Install-Full.cmd](Install-Full.cmd) 完整安装（仅网页可选 [Install.cmd](Install.cmd)），按提示选择允许访问的项目目录。已安装的用户可以直接从第 1 步开始。
 
 ### 1. 检查连接
 
