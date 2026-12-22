@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -22,7 +23,7 @@ export function openStore(stateDir) {
     for (const [name, type] of Object.entries({
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
-      criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
+      proposal: 'TEXT', criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
       reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT', assignment: 'TEXT',
     })) {
       if (!columns.has(name)) db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
@@ -48,6 +49,7 @@ export function openStore(stateDir) {
 
 export function reviewState(row) {
   if (row.decision) return row.decision;
+  if (row.proposal) return 'awaiting_user';
   if (row.status === 'completed') return 'pending';
   return row.status === 'running' ? 'working' : 'incomplete';
 }
@@ -75,6 +77,7 @@ export function replayReview(db, row, review) {
 
 export function recordReview(db, id, review) {
   const { decision, evidence, feedback } = review;
+  if (decision !== 'revise') throw Error('Only the user can close a discussion.');
   const changed = db.prepare(`UPDATE tasks SET decision=?, evidence=?, feedback=?, reviewed=?
     WHERE id=? AND decision IS NULL AND status='completed'
       AND NOT EXISTS (SELECT 1 FROM tasks later WHERE later.conversation_id=tasks.conversation_id AND later.rowid>tasks.rowid)`)
@@ -104,4 +107,45 @@ export function reserveTask(db, job, prompt, review) {
     }
     throw error;
   }
+}
+
+// Proposals never set a final decision. A later proposal invalidates all older buttons.
+export function propose(db,id,kind,evidence){
+  const proposal={id:randomUUID(),kind,evidence,at:Date.now()};
+  const update=db.prepare(`UPDATE tasks SET proposal=? WHERE id=? AND decision IS NULL AND status='completed'
+    AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)
+    AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')`);
+  if(!update.run(JSON.stringify(proposal),id).changes)throw Error('Reload the latest round before proposing acceptance.');
+}
+
+// Only the authenticated local discussion page calls this. No MCP tool can confirm.
+export function participate(db,id,{action,text,proposalId}){
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const row=db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision='accept') AND status IN ('running','completed')
+      AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`).get(id);
+    if(!row)throw Error('当前轮已结束或已有新一轮，请刷新。');
+    const proposal=JSON.parse(row.proposal||'null');
+    const now=Date.now();
+    let kind,body;
+    if(action==='confirm'){
+      if(row.decision || row.status!=='completed'||!proposal||proposal.kind!=='ready'||proposal.id!==proposalId)
+        throw Error('复核意见已变化，请查看最新结果后再确认。');
+      db.prepare("UPDATE tasks SET decision='accept',evidence=?,reviewed=? WHERE id=?").run(proposal.evidence,now,id);
+      kind='confirmed';
+      body='确认验收通过';
+    }else if(action==='message' && typeof text==='string' && text.trim() && text.length<=12000){
+      if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='inbox'").get(id))
+        throw Error('上一条消息正在投递，请稍后发送。');
+      if(proposal && !row.decision){
+        db.prepare("INSERT INTO messages VALUES(?,'proposal',?,?)").run(id,proposal.evidence,proposal.at);
+        db.prepare('UPDATE tasks SET proposal=NULL WHERE id=?').run(id);
+      }
+      kind='inbox';
+      body=text.trim();
+    }else throw Error('请填写 1 至 12000 字的消息。');
+    const result=db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,kind,body,now);
+    db.exec('COMMIT');
+    return result.lastInsertRowid;
+  }catch(error){db.exec('ROLLBACK');throw error;}
 }

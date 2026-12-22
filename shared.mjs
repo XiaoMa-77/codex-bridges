@@ -81,7 +81,7 @@ export function history(db,row,offset,whole=false) {
   const messages=db.prepare('SELECT at,kind,body FROM messages WHERE task_id=? ORDER BY rowid');
   const json=JSON.stringify(rounds.map(r=>({taskId:r.id,worker:r.worker,assignment:r.assignment,criteria:r.criteria,
     attachments:JSON.parse(r.attachments||'[]'),messages:messages.all(r.id),result:r.result,error:r.error,
-    outputs:JSON.parse(r.outputs||'[]'),decision:r.decision,evidence:r.evidence,feedback:r.feedback})));
+    outputs:JSON.parse(r.outputs||'[]'),proposal:JSON.parse(r.proposal||'null'),decision:r.decision,evidence:r.evidence,feedback:r.feedback})));
   if(whole)return json;
   const chunk=json.slice(offset,offset+24000);
   return {chunk,nextOffset:offset+chunk.length<json.length?offset+chunk.length:null};

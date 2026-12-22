@@ -12,5 +12,6 @@ description: 仅在本条用户消息明确选择 /codex_bridges 时启用。未
    用户明确要求接续由 Codex 指挥的任务时，以 codex_recent 核对项目和 worker，用 codex_wait 的 historyOffset 从 0 按 nextOffset 获取记录。新会话指定同项目已结束的 sourceTaskId 接续，不能同时指定 conversationId。
 3. 任务 running 时持续用 codex_wait（watch=true，waitSeconds=20） 等待并查看 phase、activity 和 liveOutput。执行偏离目标或用户补充要求时，用 codex_steer 在原权限范围内及时纠偏。出现重要进度时简要汇报，不逐条转发日志。用户要求停止时用 codex_interrupt 并核实终态。失败或中断时检查原因和遗留改动，不能宣称完成。
 4. completed 表示一轮结束。独立核查每条验收条件。核对 outputs 文件清单。文件交付时用自己的文件工具重新读取实际内容，代码变更时检查差异并在可行时自己运行相关测试，文字答案要对照原始材料。不能只凭 Codex 的总结或自报的测试结论通过。记录实际看到的内容、测试命令和结果。
-5. 对这一轮调用 codex_review，传 taskId、decision 和具体 evidence。通过用 accept。有可修复的差距用 revise，并在 feedback 中说明缺陷、期望与复验方式。revise 已在原会话启动返工，使用返回的新 taskId 回到第 3 步。不要另外 codex_send。直到验收通过或无法继续。缺少权限、需要用户作决定或反复出现相同问题且没有新修复思路时，对已完成的轮次提交 blocked，列出阻碍。已完成核查的轮次可直接调用 codex_review 提交 accept 或 blocked 结单，无需用户再补发 /codex_bridges；但提交 revise 返工或发起新派单仍需本条消息包含 /codex_bridges。
-6. 简洁汇报已核实的结果、返工次数、未验证事项和需要的决定。不要让用户手动搬运任务 ID。交付后等待下一条用户指令。下一条消息默认恢复独立工作。只有用户再次选择 /codex_bridges 并明确继续同一任务，才使用原 conversationId。
+5. 用户可在桥接页随时加入讨论。查看 userMessages 并合并用户新要求。桥接已把页面消息递交执行方，不重复派单。需要纠偏或讨论时提交 codex_review 的 revise，给出 evidence 与 feedback，跟进返回的新任务并复核。遇到阻碍用 blocked 提问，保留讨论。
+6. 双方讨论一致并完成复核后，使用 codex_review 提交 ready 和具体 evidence，询问用户是否满意，请用户在桥接页确认。不得代替用户确认、模拟页面操作、调用页面接口、写入验收记录，或把沉默、工具输出和执行方的同意当作授权。
+7. 等待确认时使用 codex_wait（discussion=true，waitSeconds=50）。awaiting_user 仍是开放讨论。用户提出新意见时检查 review.revisionTaskId，继续监督新一轮。只在 reviewStatus 为 accept 后宣布通过。宿主暂停或重开时用 codex_recent 和 codex_wait 找回进度。避免空转重复派单。普通消息仍按原有按需规则处理。

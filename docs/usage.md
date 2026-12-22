@@ -51,7 +51,7 @@ Set-Content -LiteralPath .\input.txt -Value @('alpha', 'beta') -Encoding utf8
 /codex_bridges 做一次两轮验收演练。最终要求 answer.txt 的每一行与 input.txt 相同，保持原顺序，允许 Codex 只写 answer.txt。第一轮请明确要求它故意只交第一行。你亲自读取两个文件，发现缺行后用 codex_review 退回，要求补齐。再读一次两个文件，逐行一致才登记通过。不要自己代写文件。
 ```
 
-预期第一轮为 `completed / revise`，第二轮为 `completed / accept`。两轮 `conversationId` 相同，`taskId` 不同。若第一轮实际已满足条件，按真实结果登记，不要人为制造缺陷。也可在 PowerShell 自己核对，下面的命令预期输出 `True`。
+预期第一轮为 `completed / revise`，第二轮复核后为 `completed / awaiting_user`，用户确认后才为 `completed / accept`。两轮 `conversationId` 相同，`taskId` 不同。若第一轮实际已满足条件，按真实结果登记，不要人为制造缺陷。也可在 PowerShell 自己核对，下面的命令预期输出 `True`。
 
 ```powershell
 $expected = @(Get-Content -LiteralPath .\input.txt)
@@ -120,7 +120,8 @@ $actual = @(Get-Content -LiteralPath .\answer.txt)
 | `running / working` | `phase` 为 `queued`、`starting` 或 `running` | 等待或查进度，不要重复发送 |
 | `completed / pending` | 已返回结果，尚无验收结论 | 让 Antigravity 打开文件或运行测试并登记证据 |
 | `completed / revise` | 这一轮被退回，已经生成下一轮 | 跟踪新任务，不必再发相同指令 |
-| `completed / accept` | 已登记通过 | 查看验收依据和未验证项 |
+| `completed / awaiting_user` | 等你处理复核请求或问题 | 在讨论框继续回复，或在复核通过后确认验收 |
+| `completed / accept` | 用户已确认通过 | 查看验收依据和未验证项 |
 | `completed / blocked` | 执行结束但无法继续验收 | 查看阻碍，补充必要条件后再决定是否继续 |
 | `failed / incomplete` | 执行失败 | 查询详细错误，再检查已写入的文件 |
 | `interrupted / incomplete` | 执行中断 | 核实保留下来的改动 |
@@ -132,4 +133,4 @@ $actual = @(Get-Content -LiteralPath .\answer.txt)
 /codex_bridges 找到当前项目最近一次已验收的任务，读取详情，列出验收条件、记录的检查证据、退回原因及最终结论。只查记录，不要重新执行。
 ```
 
-`accept` 表明 Antigravity 提交了非空验收证据。桥接不会自动判断证据质量。重要改动应要求列出实际执行的命令、结果以及没有覆盖的场景。
+新版本的 `accept` 表示用户在协作页确认了本轮复核意见。旧版本已登记的结果继续保留。指挥方提交 `ready` 或旧版 `accept` 只能申请验收。桥接不会自动判断证据质量。重要改动应要求列出实际执行的命令、结果以及没有覆盖的场景。

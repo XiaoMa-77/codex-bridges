@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore, reserveTask, recordReview, findRequest, replayReview, reviewState } from '../store.mjs';
+import { openStore, reserveTask, propose, participate, recordReview, findRequest, replayReview, reviewState } from '../store.mjs';
 import { checkText, validateWait } from '../protocol.mjs';
 
 function fixture(t) {
@@ -49,9 +49,10 @@ test('only the most recent completed round can be reviewed', t => {
   assert.throws(() => recordReview(db, 'one', review), /latest/);
   finish(db, 'two');
   const blocked = {decision: 'blocked', evidence: 'Missing test fixture', feedback: null};
-  recordReview(db, 'two', blocked);
-  assert.equal(reviewState(read(db, 'two')), 'blocked');
-  assert.equal(replayReview(db, read(db, 'two'), blocked), 'two');
+  propose(db,'two','blocked',blocked.evidence);
+  assert.equal(reviewState(read(db, 'two')), 'awaiting_user');
+  assert.throws(()=>participate(db,'two',{action:'confirm',proposalId:JSON.parse(read(db,'two').proposal).id}),/复核/);
+  assert.throws(()=>recordReview(db,'two',{decision:'accept'}),/Only the user/);
 });
 
 test('requests are scoped to project and cannot be reused for other instructions', t => {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { openStore, participate } from '../store.mjs';
 import { snapshot } from '../monitor.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -132,13 +133,18 @@ test('progress, review, same-session revision and acceptance over MCP', {timeout
   assert.equal(revision.mode,'read-only');
   assert.equal((await wait(revision)).result,'corrected');
   const verified=await call('codex_review',{taskId:revision.taskId,decision:'accept',evidence:'text matches'});
-  assert.equal(verified.reviewStatus,'accept');
+  assert.equal(verified.reviewStatus,'awaiting_user');
+  const waiting=call('codex_wait',{taskId:revision.taskId,discussion:true,waitSeconds:2});
+  const decisionDb=openStore(state);
+  participate(decisionDb,revision.taskId,{action:'confirm',proposalId:verified.proposal.id});
+  decisionDb.close();
+  assert.equal((await waiting).reviewStatus,'accept');
   const db=new DatabaseSync(join(state,'tasks.sqlite'),{readOnly:true});
   try {
     const {rounds}=snapshot(db,[root],draft.taskId);
     assert.equal(rounds.length,2);
     for(const round of rounds) {
-      assert.deepEqual(round.messages.map(m=>m.body), ['Inspecting','Testing','Verifying']);
+      assert.deepEqual(round.messages.filter(m=>m.kind==='progress').map(m=>m.body), ['Inspecting','Testing','Verifying']);
     }
     assert.equal(rounds[0].feedback,'replace draft');
     assert.equal(rounds[1].result,'corrected');
@@ -178,7 +184,8 @@ test('reverse dispatch, queued steering, review, shared context and cross-task h
   const revision=await call('agy_review',{taskId,decision:'revise',evidence:'not done',feedback:'fix',watch:false});
   assert.match(revision.result,/continued .*fix/s);
   assert.equal(revision.conversationId,first.conversationId);
-  await call('agy_review',{taskId:revision.taskId,decision:'accept',evidence:'verified'});
+  const proposal=await call('agy_review',{taskId:revision.taskId,decision:'ready',evidence:'verified'});
+  assert.equal(proposal.reviewStatus,'awaiting_user');
   const transferred=await call('agy_send',{projectDir:root,sourceTaskId:revision.taskId,prompt:'continue',watch:false});
   assert.match(transferred.result,/背景/);
   assert.match(transferred.result,/verified/);

@@ -19,8 +19,8 @@ test('bridge selection lasts for just one prompt, including revise retries', () 
   assert.equal(bridge('review', '/codex_bridges 退回修改', { decision: 'revise' }), 'auto_approve');
 });
 
-test('final review closure (accept or blocked) does not require repeating /codex_bridges', () => {
-  for (const decision of ['accept', 'blocked']) {
+test('posting a proposal (ready or blocked) does not require repeating /codex_bridges', () => {
+  for (const decision of ['ready', 'blocked']) {
     assert.equal(bridge('review', '好了直接验收', { decision }), 'auto_approve');
     assert.equal(bridge('review', '', { decision }), 'auto_approve');
   }

@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdirSync,writeFileSync,mkdtempSync,rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openStore, reserveTask } from '../store.mjs';
+import { openStore, propose, reserveTask } from '../store.mjs';
 import { serveMonitor } from '../monitor.mjs';
 
 test('local monitor respects project roots, authentication, live updates and scoped transcripts', async t=>{
@@ -82,4 +82,42 @@ test('monitor reuse preserves an authorized tab on a free loopback port',async t
   assert.equal(next.origin,first.origin);
   assert.equal(next.token,first.token);
   assert.equal((await fetch(next.origin+'/api',{headers:{Authorization:'Bearer '+first.token}})).status,200);
+});
+
+test('only authenticated current-round user confirmation closes a discussion',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'discussion-'));
+  const db=openStore(state);
+  const project=join(state,'demo');
+  const id='00000000-0000-4000-8000-000000000123';
+  const job={id,project,key:project,conversation:id,mode:'read-only',owner:'test',criteria:'check',requestId:null,requestHash:null};
+  reserveTask(db,job,'demo');
+  db.prepare("UPDATE tasks SET status='completed',result='out'").run();
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[project]}),{
+    deliver:async(_,row,inboxId)=>{
+      assert.equal(db.prepare("SELECT body FROM messages WHERE rowid=?").get(inboxId).body,'还不行');
+      return {taskId:row.id};
+    }
+  });
+  t.after(async()=>{
+    const closed=once(server,'close');server.close();await closed;
+    db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});
+  });
+  const post=async(data,headers={})=>(await fetch(origin+'/discussion',{method:'POST',
+    headers:{origin,authorization:'Bearer '+token,'content-type':'application/json',...headers},
+    body:JSON.stringify({taskId:id,...data})})).status;
+  const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+  const approve=()=>({action:'confirm',proposalId:JSON.parse(row().proposal).id});
+  propose(db,id,'ready','first');
+  const old=approve();
+  assert.equal(await post(old,{authorization:''}),401);
+  assert.equal(await post(old,{origin:'https://example.com'}),403);
+  assert.equal(await post({action:'message',text:'还不行'}),200);
+  assert.equal(row().decision,null);
+  propose(db,id,'ready','second');
+  assert.equal(await post(old),409);
+  const current=approve();
+  assert.equal(await post(current),200);
+  assert.equal(await post(current),409);
+  assert.equal(row().decision,'accept');
+  assert.equal(row().evidence,'second');
 });

@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openStore, reserveTask, recordReview, replayReview, findRequest, reviewState } from './store.mjs';
+import { openStore, reserveTask, propose, replayReview, findRequest, reviewState } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
@@ -77,6 +77,8 @@ function taskView(row, job, detail) {
     phase: row.status === 'running' ? row.phase ?? 'running' : row.status,
     createdAt: row.created ?? row.updated,
     reviewStatus: reviewState(row),
+    ...(detail ? { proposal: JSON.parse(row.proposal||'null'),
+      userMessages: db.prepare("SELECT m.body,m.at FROM messages m JOIN tasks t ON t.id=m.task_id WHERE t.conversation_id=? AND m.kind IN ('user','inbox','confirmed') ORDER BY m.rowid DESC LIMIT 20").all(row.conversation_id).reverse() } : {}),
     ...(row.model ? { model: row.model } : {}),
     ...(row.parent_id ? { previousTaskId: row.parent_id } : {}),
     ...(row.request_id ? { requestId: row.request_id } : {}),
@@ -428,7 +430,7 @@ async function start(args, signal, readOnly, review) {
   if (replay) return waitForTask(replay, waitSeconds, signal, args.watch);
   if (existing && !review) {
     const latest = db.prepare('SELECT id, status, decision, criteria FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conversation);
-    if (latest?.criteria && latest.status === 'completed' && !latest.decision) {
+    if (latest && latest.status === 'completed' && !latest.decision) {
       throw new Error('Review task ' + latest.id + ' with codex_review before continuing this assignment.');
     }
   }
@@ -481,7 +483,7 @@ heartbeat.unref();
 
 async function reviewTask(row, args, signal, readOnly) {
   const { decision, waitSeconds = 25 } = args;
-  if (!['accept', 'revise', 'blocked'].includes(decision)) throw new Error('Invalid review decision.');
+  if (!['ready','accept', 'revise', 'blocked'].includes(decision)) throw new Error('Invalid review decision.');
   const evidence = checkText(args.evidence, 'evidence', 4000);
   const feedback = decision === 'revise' ? checkText(args.feedback, 'feedback', 12000) : null;
   validateWait(waitSeconds);
@@ -489,7 +491,7 @@ async function reviewTask(row, args, signal, readOnly) {
   const replay = replayReview(db, row, review);
   if (replay) return waitForTask(replay, waitSeconds, signal, args.watch);
   if (row.status !== 'completed') throw new Error('Only a completed round can be reviewed.');
-  if (decision === 'accept' && !row.result?.trim()) throw new Error('No worker response to accept. Request a revision or record a blocker.');
+  if (['ready','accept'].includes(decision) && !row.result?.trim()) throw new Error('No worker response to accept. Request a revision or record a blocker.');
   if (decision === 'revise') {
     return start({
       conversationId: row.conversation_id, projectDir: row.project, mode: row.mode, waitSeconds, watch: args.watch,
@@ -497,7 +499,8 @@ async function reviewTask(row, args, signal, readOnly) {
       prompt: 'Supervisor feedback:\n' + feedback + '\n\nIndependent verification findings:\n' + evidence,
     }, signal, readOnly, review);
   }
-  recordReview(db, row.id, review);
+  // Older clients may still send accept. It can only request the user's approval.
+  propose(db,row.id,decision==='blocked'?'blocked':'ready',evidence);
   return publicTask(row.id);
 }
 
@@ -507,7 +510,7 @@ async function recent(args) {
   const key = args.projectDir === undefined ? null : projectKey(await checkProject(args.projectDir));
   const conversation = args.conversationId === undefined ? null : taskId(args.conversationId);
   cleanExpired();
-  const rows = db.prepare(`SELECT id, worker, source_id, conversation_id, project, mode, status, phase, updated, created, preview,
+  const rows = db.prepare(`SELECT id, proposal, worker, source_id, conversation_id, project, mode, status, phase, updated, created, preview,
       request_id, decision, parent_id, model FROM tasks
     WHERE (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
       AND (?=0 OR status='running' OR (status='completed' AND decision IS NULL AND
@@ -533,13 +536,31 @@ async function call(name, args, signal, readOnly) {
   if(name!=='codex_wait' && row.worker!==worker)throw Error('Only the original supervisor may control this task.');
   if (name === 'codex_review') return reviewTask(row, args, signal, readOnly);
   if (name === 'codex_steer') {
+    if(args.inboxId!==undefined){
+      const message=db.prepare("SELECT body FROM messages WHERE task_id=? AND rowid=? AND kind='inbox'").get(id,args.inboxId);
+      if(!message)throw Error('No pending user message.');
+      const prompt='User joined the discussion. Respond to their message within the same scope and permissions:\n'+message.body;
+      const waiting=queued.get(id);
+      if(waiting){waiting.prompt+='\n\n'+prompt;return publicTask(id);}
+      while(active.has(id) && !active.get(id).turnId)await sleep(150,undefined,{signal});
+      const current=readTask(id);
+      if(current.status==='completed' && current.decision==='accept'){
+        return start({conversationId:current.conversation_id,prompt,mode:current.mode,criteria:current.criteria??undefined,
+          requestId:'user-'+id+'-'+args.inboxId,waitSeconds:0},signal,readOnly);
+      }
+      if(current.status==='completed'){
+        return reviewTask(current,{decision:'revise',evidence:'用户提出了新的讨论意见。',feedback:message.body,waitSeconds:0},signal,readOnly);
+      }
+      args={prompt,inboxId:args.inboxId};
+    }
     const job = active.get(id);
     if (!job?.turnId || job.interruptRequested) throw new Error('Task is not in an active turn. Check codex_wait before sending feedback.');
     const shared=await share(job.project,args);
-    const prompt = checkText(args.prompt, 'prompt', 12000)+shared.extra;
+    const prompt = args.inboxId!==undefined ? args.prompt : checkText(args.prompt, 'prompt', 12000)+shared.extra;
     if(active.get(id)!==job || job.interruptRequested)throw Error('Task ended before guidance arrived.');
     addArchive(job,shared.files,args.prompt+shared.display);
     const record=()=>{
+      if(args.inboxId!==undefined){progress(job);return;}
       job.steerCount=(job.steerCount||0)+1;
       for(const file of shared.files)file.steer=job.steerCount;
       job.files.push(...shared.files);
@@ -560,7 +581,18 @@ async function call(name, args, signal, readOnly) {
     return { ...publicTask(id), steeringAcknowledged: true };
   }
   if (name === 'codex_wait') {
-    const task=await waitForTask(id,args.waitSeconds??55,signal,args.watch);
+    let task=await waitForTask(id,args.waitSeconds??55,signal,args.watch);
+    if(args.discussion===true && task.reviewStatus==='awaiting_user'){
+      const end=Date.now()+(args.waitSeconds??55)*1000;
+      do{
+        const latest=readTask(id);
+        if(latest.decision || !latest.proposal || Date.now()>=end){
+          task=publicTask(id);
+          break;
+        }
+        await sleep(Math.min(600,Math.max(1,end-Date.now())),undefined,{signal});
+      }while(true);
+    }
     if(args.historyOffset!==undefined)task.history=history(db,readTask(id),args.historyOffset);
     return task;
   }

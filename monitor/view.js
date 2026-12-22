@@ -14,11 +14,11 @@ const el = (tag, className, text) => {
 const clock = at => at ? new Date(at).toTimeString().slice(0,8) : '';
 const date = at => new Date(at).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'});
 const project = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
-const labels = {working:'执行中',accept:'已通过',revise:'已退回',pending:'待验收',blocked:'有阻碍',untracked:'历史记录',
+const labels = {working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
   failed:'执行失败',interrupted:'已中断',queued:'排队中',starting:'启动中'};
 const status = r => labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
 const style = r => ['failed','interrupted'].includes(r.status)||r.review==='blocked'?'bad':
-  r.review==='accept'?'ok':r.review==='working'?'working':r.review==='pending'?'pending':'';
+  r.review==='accept'?'ok':r.review==='working'?'working':['pending','awaiting_user'].includes(r.review)?'pending':'';
 
 const feed=$('feed'), wide=matchMedia('(min-width: 1760px)'), compact=matchMedia('(max-width: 940px)');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -328,15 +328,23 @@ function chatRows(rounds){
     function add(key,who,label,text,at,raw=text){
       const continuation=who===worker && chain%3!==0;
       chain=who===worker?chain+1:0;
-      rows.push({key:round.id+':'+key,who,role:who===worker?'worker':who===lead?'lead':'system',label,text,at,raw,continuation});
+      rows.push({key:round.id+':'+key,who,role:who==='我'?'human':who===worker?'worker':who===lead?'lead':'system',label,text,at,raw,continuation});
     }
     if(round.sourceTaskId)rows.push({key:round.id+':handoff',source:round.sourceTaskId,text:'已接续上下文 · 查看来源对话 ↗'});
     if(round.parent)add('assignment','桥接','返工','沿用上一轮的项目、权限和验收条件。',round.created);
+    else if(round.assignment?.startsWith('User joined the discussion. Respond to their message within the same scope and permissions:'))add('assignment','桥接','继续讨论','已在原会话开启新一轮。',round.created);
     else add('assignment',lead,round.summaryOnly?'派单摘要':'派单',
       (round.assignment||'未保存指令')+(round.summaryOnly && round.assignment?.length===160?'…':''),round.created,round.assignment||'未保存指令');
     attach(inputs.filter(f=>!f.steer),'inputs');
     let previous;
+    const later=[];
     for(const [position,message] of round.messages.entries()){
+      if(['user','inbox','confirmed','undelivered','proposal'].includes(message.kind)){
+        const show=()=>add('participant:'+position,message.kind==='proposal'?lead:'我',
+          ({user:'参与讨论',inbox:'投递中',confirmed:'验收',undelivered:'未确认投递',proposal:'复核意见'})[message.kind],message.body,message.at);
+        if(round.finished && message.at>=round.finished)later.push(show);else show();
+        continue;
+      }
       if(message.kind==='progress' && reverse && position===round.messages.length-1 && round.result===message.body)continue;
       if(['read','change','citation'].includes(message.kind)){
         add('message:'+position,worker,({read:'读取记录',change:'文件变更',citation:'来源说明'})[message.kind],message.body,message.at);
@@ -356,9 +364,12 @@ function chatRows(rounds){
       attach(round.outputs.map((file,index)=>({...file,index})),'outputs');
     }
     if(round.error || round.status==='interrupted')add('error','桥接',status(round),round.error||'任务已停止，已写入的文件会保留。',round.finished);
-    if(round.evidence)add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
+    if(round.proposal)add('proposal',lead,round.proposal.kind==='ready'?'申请验收':'需要你的意见',round.proposal.evidence+
+      (round.review==='awaiting_user'?'\n\n'+(round.proposal.kind==='ready'?'你觉得可以验收了吗？':'接下来你希望怎么处理？'):''),round.proposal.at);
+    for(const show of later)show();
+    if(round.evidence && !round.proposal && round.evidence!=='用户提出了新的讨论意见。')add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
     if(round.status==='running' && !round.live && !round.messages.length)rows.push({key:round.id+':waiting',text:'正在等待 '+worker+' 返回进度…'});
-    if(round.review==='pending')rows.push({key:round.id+':pending',text:worker+' 已返回结果，等待 '+lead+' 独立验收。'});
+    if(round.review==='pending')rows.push({key:round.id+':pending',text:worker+' 已返回结果，等待 '+lead+' 复核，你可以继续提意见。'});
   }
   return rows;
 }
@@ -401,6 +412,7 @@ function renderRow(row,node,previous){
   node.className='entry '+kind+(row.continuation?' continuation':'')+(row.label==='实时输出'?' streaming':'');
   const [avatar,head,body,toggle]=node.children;
   avatar.className='avatar '+kind+' '+row.who;
+  if(kind==='human' && !avatar.firstChild)avatar.append($('humanPortrait').content.cloneNode(true));
   setText(head.firstChild,row.who);
   setText(head.children[1],row.label);
   setText(head.querySelector('time'),clock(row.at));
@@ -591,7 +603,7 @@ const metaNodes=['执行模型','文件权限','会话轮次','派单时间','�
   $('metadata').querySelector('dl').append(el('dt','',label),value);
   return value;
 });
-const hints={pending:'执行方已交付，等待指挥方核验。',blocked:'验收遇到阻碍，请查看反馈。',untracked:'早期任务没有验收记录。',incomplete:'本轮未完成，请检查执行事件和错误。'};
+const hints={awaiting_user:'只有你能确认验收。补充意见后将继续讨论。',pending:'执行方已交付，等待指挥方核验。',blocked:'验收遇到阻碍，请查看反馈。',untracked:'早期任务没有验收记录。',incomplete:'本轮未完成，请检查执行事件和错误。'};
 function showDetails(round){
   const badge=$('badge');
   badge.className=style(round);
@@ -599,8 +611,8 @@ function showDetails(round){
   const worker=round.worker==='antigravity'?'Antigravity':'Codex';
   const steps=[['已派发任务',round.created],[round.started?worker+' 已启动':'启动 '+worker,round.started],
     [round.status==='completed'?'已返回结果':round.status==='running'?'执行任务':'执行结束',round.finished],
-    [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):'独立验收',round.reviewed]];
-  const active=round.status==='running'?(round.started?2:1):round.review==='pending'?3:-1;
+    [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):round.review==='awaiting_user'?'等待你的确认':'独立复核',round.reviewed]];
+  const active=round.status==='running'?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
   steps.forEach(([label,at],index)=>{
     const node=stepNodes[index];
     const failed=index===2 && ['failed','interrupted'].includes(round.status) || index===3 && round.review==='blocked';
@@ -654,6 +666,72 @@ function criteria(round){
   });
 }
 
+const drafts=new Map();
+new ResizeObserver(()=>{feed.parentElement.style.setProperty('--composer-height',$('composer').offsetHeight+'px');}).observe($('composer'));
+const input=$('myMessage');
+let editing,posting=false;
+function isApproval(round,text){
+  return round.review==='awaiting_user' && round.proposal?.kind==='ready' && /^(行|可以了|可以验收了?|验收通过|确认验收|同意验收)[！!。]?$/.test(text);
+}
+function showComposer(round){
+  if(editing!==round.id){
+    if(editing)drafts.set(editing,input.value);
+    input.value=drafts.get(round.id)||'';
+    editing=round.id;
+  }
+  const ready=round.review==='awaiting_user' && round.proposal?.kind==='ready';
+  $('composer').hidden=!['working','pending','awaiting_user','accept'].includes(round.review);
+  const confirm=isApproval(round,input.value.trim());
+  $('approve').hidden=!ready || confirm;
+  $('approve').disabled=posting || !!input.value.trim();
+  $('say').disabled=posting || !input.value.trim();
+  setText($('say').lastChild,confirm?'发送并验收':'发送');
+  setText($('discussionStatus'),confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
+    round.proposal?.kind==='blocked'?'需要你的意见':round.status==='running'?'讨论中':'已返回结果');
+}
+input.oninput=()=>{
+  const round=data.rounds.at(-1);
+  if(!requested)requested=round.id;
+  showComposer(round);
+  input.style.height='auto';
+  input.style.height=Math.min(input.scrollHeight,116)+'px';
+};
+async function submitDiscussion(confirm){
+  if(posting || !data)return;
+  const round=data.rounds.at(-1), text=input.value.trim();
+  if(editing!==round.id || (!text && !confirm))return;
+  if(isApproval(round,text))confirm=true;
+  posting=true;
+  input.readOnly=true;
+  showComposer(round);
+  try{
+    const response=await fetch('/discussion',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({taskId:round.id,action:confirm?'confirm':'message',proposalId:round.proposal?.id,text})});
+    const result=await response.json();
+    if(!response.ok || !result.taskId)throw Error(result.error||'发送失败，请刷新后重试。');
+    drafts.delete(round.id);
+    if(editing===round.id){
+      input.value='';
+      input.style.height='';
+      selectTask(result.taskId);
+      setFollow(true);
+    }
+    toast(confirm?'已按你的确认验收':'已加入讨论');
+  }catch(e){toast(e.message);}
+  finally{
+    posting=false;
+    input.readOnly=false;
+    if(data?.rounds?.length)showComposer(data.rounds.at(-1));
+  }
+}
+$('composer').onsubmit=event=>{event.preventDefault();submitDiscussion(false);};
+$('approve').onclick=()=>submitDiscussion(true);
+input.onkeydown=event=>{
+  if(event.key==='Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){
+    event.preventDefault();submitDiscussion(false);
+  }
+};
+
 function draw(){
   const round=data.rounds.at(-1);
   if(viewKey && viewKey!==tab+':'+data.rounds[0]?.id && !getSelection().isCollapsed && getSelection().containsNode(feed,true)){
@@ -671,6 +749,7 @@ function draw(){
   $('native').hidden=!round.thread;
   if(round.thread)$('native').href='codex://threads/'+round.thread;
   else $('native').removeAttribute('href');
+  showComposer(round);
   showDetails(round);
   timeline(viewKey!==tab+':'+data.rounds[0].id);
   renderFeed();

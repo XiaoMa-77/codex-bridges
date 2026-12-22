@@ -1,15 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// Scope worker-invoking grants to this user request, while allowing final review closure
-// (accept/blocked) without re-requiring /codex_bridges.
+// Only review proposals can be posted without reselecting. Final approval lives in the local UI.
 // Do not inspect prior messages, tool output, or files in the project.
 export function decide({ toolCall, lastUserInput }) {
   if (!/^mcp_codex_bridge_codex_(send|wait|review|recent|steer|interrupt)$/.test(toolCall?.name)) {
     return { decision: 'allow' };
   }
   if (toolCall.name === 'mcp_codex_bridge_codex_review' &&
-      (toolCall.args?.decision === 'accept' || toolCall.args?.decision === 'blocked')) {
+      ['ready','blocked'].includes(toolCall.args?.decision)) {
     return { decision: 'auto_approve' };
   }
   if (typeof lastUserInput === 'string' && /^\s*\/codex_bridges(?:\s|$)/u.test(lastUserInput)) {

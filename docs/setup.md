@@ -102,7 +102,7 @@ $all = @(($roots + $newProject) | Select-Object -Unique)
 | 任务数据库 | `<InstallRoot>\state\tasks.sqlite` |
 | 执行器启动日志 | `<InstallRoot>\state\executor-startup.log` |
 
-安装器不会全局批准所有 MCP 工具。Antigravity 的选择钩子只针对六个桥接工具，对带前缀的当前请求返回 `auto_approve`。没有前缀时，只有 `codex_review` 的 `accept` 和 `blocked` 会自动获准，其他桥接调用（包括 `revise` 返工）均被拒绝。已有明确权限限制仍可能阻止操作。钩子依赖 Antigravity 启用，直接调用底层 MCP 的其他客户端不经过这道检查。
+安装器不会全局批准所有 MCP 工具。Antigravity 的选择钩子只针对六个桥接工具，对带前缀的当前请求返回 `auto_approve`。没有前缀时，只有 `codex_review` 的 `ready` 和 `blocked` 会自动获准，其他桥接调用（包括 `revise` 返工）均被拒绝。已有明确权限限制仍可能阻止操作。钩子依赖 Antigravity 启用，直接调用底层 MCP 的其他客户端不经过这道检查。
 
 本机数据库会保存派单内容、验收条件、补充指令、Codex 阶段反馈和结果、操作摘要及验收证据。Codex 的原生会话另行保存。模型调用仍通过各自配置的提供方进行。请勿在任务中粘贴密钥，也不要上传状态目录、监看会话文件、配置或未经脱敏的日志。
 

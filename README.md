@@ -11,7 +11,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/XiaoMa-77/codex-bridges)](https://github.com/XiaoMa-77/codex-bridges/stargazers)
 [![Release downloads](https://img.shields.io/github/downloads/XiaoMa-77/codex-bridges/total)](https://github.com/XiaoMa-77/codex-bridges/releases)
 
-在 Windows 上按需连接 Antigravity 和 Codex。**从哪边发起，就由哪边指挥、跟进和验收**。两端共享选定任务的指令、项目文件、执行反馈与验收记录。
+在 Windows 上按需连接 Antigravity 和 Codex。**从哪边发起，就由哪边指挥和复核，最终由你确认验收**。两端共享选定任务的指令、项目文件、执行反馈与验收记录。
 
 | 发起端 | 在新会话里输入 | 执行端 |
 | --- | --- | --- |
@@ -87,7 +87,7 @@
 选择 `This Computer`，点击 `No Project` 选择一个[已授权的本地项目](docs/setup.md#调整允许的项目目录)。在本仓库或其他根目录有 `README.md` 的项目中试一次只读任务。
 
 ```text
-/codex_bridges 请让 Codex 只读提取当前项目 README.md 的第一个一级标题。你再独立读取原文件核对，登记验收结论，告诉我标题和核对结果。不要修改文件。
+/codex_bridges 请让 Codex 只读提取当前项目 README.md 的第一个一级标题。你再独立读取原文件核对，提交复核意见并等我确认，告诉我标题和核对结果。不要修改文件。
 ```
 
 这一步会使用 Codex 模型。预期看到 `codex_send`、必要时的 `codex_wait` 和最后的 `codex_review`。`completed` 表示这一轮执行结束，**`completed` 和 `accept` 同时出现才表示执行结束且验收通过**。
@@ -102,9 +102,15 @@
 
 斜杠命令是复数 `/codex_bridges`，后面留一个空格。工具列表里的 MCP 服务名是单数 `codex_bridge`。不需要另开桌面工具、手抄任务 ID 或更换 Antigravity 模型。
 
+## 加入讨论和确认验收
+
+在桌面端或浏览器中，选中会话，在中间对话区底部输入意见。Enter 发送，Shift + Enter 换行。执行中的消息会发给执行方，执行结束后继续发消息会在同一会话开启下一轮，沿用原有权限。指挥方可从 `userMessages` 获取消息。
+
+双方复核完毕只会发出验收请求。你可以继续讨论，也可以点 **确认验收** 或在该输入框单独发送「行」「可以了」「验收通过」。确认只对当前轮生效。继续提意见后，上一轮的确认请求失效。没有确认时不会自动通过。
+
 ## 实时监看
 
-**双击 [Open-Monitor.cmd](Open-Monitor.cmd)**，默认浏览器会打开本机只读页面。也可以在安装时加 `-OpenMonitor`，让新派单自动打开。已安装旧版本的用户请先[更新本机副本](docs/setup.md#更新与停用)。
+**双击 [Open-Monitor.cmd](Open-Monitor.cmd)**，默认浏览器会打开本机协作页面。也可以在安装时加 `-OpenMonitor`，让新派单自动打开。已安装旧版本的用户请先[更新本机副本](docs/setup.md#更新与停用)。
 
 | 想看什么 | 到哪里看 |
 | --- | --- |
