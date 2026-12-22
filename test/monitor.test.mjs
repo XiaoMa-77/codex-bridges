@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync,rmSync } from 'node:fs';
+import { mkdirSync,writeFileSync,mkdtempSync,rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openStore, reserveTask } from '../store.mjs';
@@ -49,4 +49,20 @@ test('local monitor respects project roots, authentication, live updates and sco
   const updated=await (await read(headers)).json();
   assert.equal(updated.rounds[0].messages[0].body,'New guidance');
   assert.equal(updated.rounds[0].live,'Working');
+  db.prepare("UPDATE tasks SET status='completed' WHERE id='one'").run();
+  const id='00000000-0000-4000-8000-000000000099';
+  reserveTask(db,{id,project,key:project,conversation:id,mode:'read-only',owner:'test',
+    criteria:null,requestId:null,requestHash:null,files:[{path:'doc.txt'},{path:'../private.txt'}]},'read');
+  const archive=join(state,'tasks',id,'inputs');
+  mkdirSync(archive,{recursive:true});
+  writeFileSync(join(archive,'doc.txt'),'test data');
+  writeFileSync(join(archive,'../private.txt'),'private');
+  const url='/files/'+id+'/inputs/';
+  assert.equal((await fetch(origin+url+'0')).status,401);
+  const file=await read({},{},url+'0');
+  assert.equal(file.headers.get('content-disposition'),'attachment');
+  assert.equal(await file.text(),'test data');
+  for(const index of [1,2])assert.equal((await read({},{},url+index)).status,404);
+  db.prepare('UPDATE tasks SET project=? WHERE id=?').run(project+'-other',id);
+  assert.equal((await read({},{},url+'0')).status,404);
 });

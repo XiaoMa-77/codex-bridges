@@ -1,7 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { openStore, reserveTask, recordReview, replayReview, findRequest, reviewState } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
@@ -10,7 +10,13 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { AppServer } from './app-server.mjs';
 
-const [executable, stateDir, ...allowedPaths] = process.argv.slice(2);
+import { folder, startArchive, addArchive, archiveOutputs } from './archive.mjs';
+import { agyTurn } from './antigravity.mjs';
+import { share, history, outputs, workerRules } from './shared.mjs';
+
+const reverse=process.argv[2]==='--agy';
+const worker=reverse?'antigravity':'codex';
+const [executable, stateDir, ...allowedPaths] = process.argv.slice(reverse?3:2);
 if (!allowedPaths.length || ![executable, stateDir, ...allowedPaths].every(value => value && isAbsolute(value))) {
   throw new Error('Usage: node bridge.mjs <codex.exe> <state directory> <allowed project root> [...]');
 }
@@ -22,10 +28,9 @@ if (background && (!/^\\\\\.\\pipe\\codex-bridges-[a-f0-9]{32}$/.test(background
 }
 await mkdir(stateDir, { recursive: true });
 const db = openStore(stateDir);
-const tools = toolDefinitions(roots);
+const tools = toolDefinitions(roots, reverse);
 
 const owner = randomUUID();
-const maxTaskMs = 15 * 60 * 1000;
 const maxResult = 60000;
 const maxParallel = 3;
 const active = new Map();
@@ -35,8 +40,15 @@ let serverPromise;
 let stopping = false;
 
 function cleanExpired() {
-  db.prepare(`UPDATE tasks SET status='failed', finished=?, error='Executor stopped before the result was recorded. Submit a new task to retry.'
-              WHERE status='running' AND updated < ?`).run(Date.now(), Date.now() - 90000);
+  const cutoff=Date.now()-90000;
+  for(const row of db.prepare("SELECT id,executor_pid FROM tasks WHERE status='running' AND updated<?").all(cutoff)){
+    if(row.executor_pid){
+      try { process.kill(row.executor_pid,0); continue; }
+      catch(e){ if(e.code!=='ESRCH')continue; }
+    }
+    db.prepare(`UPDATE tasks SET status='failed', finished=?, error='Executor stopped before the result was recorded. Submit a new task to retry.'
+      WHERE id=? AND status='running' AND updated<?`).run(Date.now(),row.id,cutoff);
+  }
 }
 
 function taskId(value) {
@@ -58,7 +70,9 @@ function publicTask(id) {
 function taskView(row, job, detail) {
   const thread = detail && db.prepare('SELECT thread_id FROM conversations WHERE id=?').get(row.conversation_id);
   return {
-    ...(thread && idPattern.test(thread.thread_id) ? { codexUrl: 'codex://threads/' + thread.thread_id } : {}),
+    ...(row.source_id?{sourceTaskId:row.source_id}:{}),worker:row.worker, supervisor:row.worker==="antigravity"?"codex":"antigravity",
+    ...(detail?{archiveDir:existsSync(folder(stateDir,row.id))?folder(stateDir,row.id):undefined,attachments:JSON.parse(row.attachments||"[]"),outputs:JSON.parse(row.outputs||"[]")}:{ }),
+    ...(row.worker!=="antigravity" && thread && idPattern.test(thread.thread_id) ? { codexUrl: 'codex://threads/' + thread.thread_id } : {}),
     taskId: row.id, conversationId: row.conversation_id, projectDir: row.project, mode: row.mode, status: row.status,
     phase: row.status === 'running' ? row.phase ?? 'running' : row.status,
     createdAt: row.created ?? row.updated,
@@ -75,7 +89,7 @@ function taskView(row, job, detail) {
     preview: row.preview ?? '',
     canInterrupt: !!(job || queued.has(row.id)),
     canSteer: !!job?.turnId && !job.interruptRequested,
-    ...(detail ? { canContinue: !!thread } : {}),
+    ...(detail ? { canContinue: !!thread && worker===row.worker } : {}),
     ...(detail && row.result !== null ? { result: row.result } : {}),
     ...(detail && row.status === 'running' && (job?.live || row.live) ? { liveOutput: job?.live ?? row.live } : {}),
     ...(detail && row.error ? { error: row.error } : {}),
@@ -141,12 +155,16 @@ async function checkProject(path) {
 
 function finish(job, status, error) {
   if (active.get(job.id) !== job) return;
-  clearTimeout(job.timer);
   const result = job.finalText ?? job.lastText ?? job.live ?? null;
+  for(const match of (result||'').matchAll(/^BRIDGE_READ:[ \t]*(.+)$/gm)){
+    logMessage(job,'citation','执行方引用 · '+match[1].slice(0,500));
+  }
+  const delivered=job.mode==='workspace-write'?outputs(job.project,result,job.changes):[];
+  archiveOutputs(job,result,delivered);
   const now = Date.now();
-  db.prepare(`UPDATE tasks SET status=?, result=?, error=?, truncated=?, updated=?, finished=?, live=NULL
+  db.prepare(`UPDATE tasks SET status=?, result=?, error=?, truncated=?, updated=?, finished=?, live=NULL, outputs=?
               WHERE id=? AND owner=? AND status='running'`)
-    .run(status, result?.slice(0, maxResult) ?? null, error ?? null, Number((result?.length ?? 0) > maxResult), now, now, job.id, owner);
+    .run(status, result?.slice(0, maxResult) ?? null, error ?? null, Number((result?.length ?? 0) > maxResult), now, now, JSON.stringify(delivered), job.id, owner);
   active.delete(job.id);
   job.done.abort();
   if (background && !stopping) drainQueue();
@@ -160,7 +178,7 @@ function markRunning(job, turnId) {
 
 function logMessage(job, kind, text) {
   db.prepare('INSERT INTO messages(task_id,kind,body,at) VALUES(?,?,?,?)')
-    .run(job.id, kind, text.slice(0, maxResult), Date.now());
+    .run(job.id, kind, text.slice(0, kind==='steer'?150000:maxResult), Date.now());
 }
 
 function receive(method, params) {
@@ -181,6 +199,7 @@ function receive(method, params) {
         durationMs: Number.isFinite(item.durationMs) ? item.durationMs : null,
       };
       if (item.type === 'fileChange') {
+        if(method==='item/completed')for(const change of item.changes??[])if(typeof change.path==='string')job.changes.add(change.path);
         event.paths = (item.changes ?? []).slice(0, 20).map(change => change.path);
       } else {
         event.exitCode = item.exitCode;
@@ -199,9 +218,20 @@ function receive(method, params) {
         ];
         event.label = categories.find(([pattern]) => pattern.test(item.command ?? ''))?.[1] ?? old?.label;
       }
+      if(method==='item/completed' && item.type==='commandExecution' && item.exitCode===0){
+        for(const a of item.commandActions??[]){
+          if(a.type==='read' && typeof a.path==='string'){
+            const path=resolve(job.project,a.path);
+            if(inside(job.project,path))logMessage(job,'read','读取命令成功 · '+relative(job.project,path)+' · 退出码 0');
+          }
+        }
+      }
+      if(item.type==='fileChange' && event.paths.length && (!old?.paths?.length || method==='item/completed')){
+        logMessage(job,'change',(method==='item/started'?'正在修改':item.status==='completed'?'变更完成':'变更状态 '+item.status)+'\n'+event.paths.join('\n'));
+      }
       job.activity = job.activity.filter(entry => entry.id !== item.id);
       job.activity.push({ id: item.id, ...event });
-      if (job.activity.length > 20) job.activity.shift();
+      if (job.activity.length > 50) job.activity.shift();
       db.prepare('UPDATE tasks SET activity=? WHERE id=?').run(JSON.stringify(job.activity), job.id);
       progress(job);
     }
@@ -224,8 +254,7 @@ function receive(method, params) {
   }
   if (method === 'turn/completed') {
     const { status, error } = params.turn;
-    if (job.timedOut) finish(job, 'failed', 'Codex task exceeded 15 minutes.');
-    else if (status === 'completed') finish(job, 'completed');
+    if (status === 'completed') finish(job, 'completed');
     else if (status === 'interrupted') finish(job, 'interrupted');
     else finish(job, 'failed', error?.message || `Codex turn ended with status ${status}.`);
   }
@@ -267,12 +296,14 @@ function getServer() {
   return ready;
 }
 
-function textInput(prompt) {
-  return [{ type: 'text', text: prompt, text_elements: [] }];
+function textInput(prompt,project,files) {
+  return [{ type: 'text', text: prompt, text_elements: [] },
+    ...files.filter(f=>/\.(png|jpe?g|webp)$/i.test(f.path)).map(f=>({type:'localImage',path:resolve(project,f.path)}))];
 }
 
 async function interrupt(job) {
   job.interruptRequested = true;
+  if(reverse){job.child?.kill();return;}
   if (!job.turnId || job.interruptSent) return;
   job.interruptSent = true;
   try {
@@ -281,6 +312,53 @@ async function interrupt(job) {
   } catch (error) {
     job.interruptSent = false;
     if (active.get(job.id) === job) throw error;
+  }
+}
+
+async function runAntigravity(job,prompt,existing) {
+  job.threadId=existing?.thread_id;
+  job.guidance=[];
+  let sequence=0;
+  try {
+    do {
+      const turn=++sequence;
+      const result=await agyTurn(executable,job,prompt,id=>{
+        if(!job.threadId)db.prepare('INSERT INTO conversations (id,thread_id,project) VALUES (?,?,?)').run(job.conversation,id,job.project);
+        job.threadId=id;
+        db.prepare("UPDATE tasks SET server_ready=?, model='Antigravity CLI' WHERE id=?").run(Date.now(),job.id);
+        markRunning(job,id);
+      },(text,done)=>{
+        recordOutput(job,text.slice(-maxResult));
+        if(done && text.trim()){ logMessage(job,'progress',text.trim()); progress(job); }
+      },step=>{
+        const id=turn+'-'+step.step_index;
+        const old=job.activity.find(a=>a.id===id);
+        const done=step.state==='DONE';
+        const at=Date.now();
+        const action={id,type:'tool',label:step.tool_name||'Antigravity',at,startedAt:old?.startedAt||at,
+          status:done?'completed':step.state==='ACTIVE'?'inProgress':'failed',endedAt:done?at:null,
+          durationMs:step.duration_seconds==null?null:Math.round(step.duration_seconds*1000)};
+        const file=step.tool_info?.parameters?.Path;
+        if(typeof file==='string'){
+          const path=relative(job.project,resolve(job.project,file));
+          if(inside(job.project,resolve(job.project,file))){
+            action.paths=[path];
+            if(done && step.tool_name==='read_file')logMessage(job,'read','读取工具已返回 · '+path+' · read_file');
+            if(/^(write_file|edit_file|replace_file_content)$/.test(step.tool_name))logMessage(job,'change',(done?'修改工具已返回':'正在修改')+' · '+path);
+            if(done && /^(write_file|edit_file|replace_file_content)$/.test(step.tool_name))job.changes.add(path);
+          }
+        }
+        job.activity=job.activity.filter(a=>a.id!==id).concat(action).slice(-50);
+        db.prepare('UPDATE tasks SET activity=? WHERE id=?').run(JSON.stringify(job.activity),job.id);
+        progress(job);
+      });
+      if(job.interruptRequested)return finish(job,'interrupted');
+      job.finalText=result;
+      prompt=job.guidance.splice(0).join('\n\n');
+    } while(prompt);
+    finish(job,'completed');
+  } catch(error){
+    if(!stopping)finish(job,job.interruptRequested?'interrupted':'failed',job.interruptRequested?undefined:error.message);
   }
 }
 
@@ -302,29 +380,22 @@ async function run(job, prompt, existing) {
       type: 'workspaceWrite', writableRoots: [job.project], excludeTmpdirEnvVar: true, excludeSlashTmp: true,
     };
     const result = await server.request('turn/start', {
-      threadId: job.threadId, input: textInput(prompt), cwd: job.project, approvalPolicy: 'never', sandboxPolicy, model: server.model,
+      threadId: job.threadId, input: textInput(prompt,job.project,job.files), cwd: job.project, approvalPolicy: 'never', sandboxPolicy, model: server.model,
     });
     markRunning(job, result.turn.id);
     if (active.get(job.id) !== job) return;
     if (job.interruptRequested) await interrupt(job);
-    if (active.get(job.id) !== job) return;
-    job.timer = setTimeout(async () => {
-      job.timedOut = true;
-      try { await interrupt(job); } catch { server.stop(); }
-      if (active.get(job.id) === job) job.timer = setTimeout(() => server.stop(), 30000);
-    }, maxTaskMs);
   } catch (error) {
     finish(job, 'failed', error.message);
   }
 }
 
 async function start(args, signal, readOnly, review) {
-  const { prompt, projectDir, conversationId, mode = 'read-only', waitSeconds = 25 } = args;
-  checkText(prompt, 'prompt', 60000);
+  const { prompt: instruction, projectDir, conversationId, mode = 'read-only', waitSeconds = 25 } = args;
+  checkText(instruction, 'prompt', 60000);
   const criteria = args.criteria === undefined ? null : checkText(args.criteria, 'criteria', 4000);
   const requestId = args.requestId === undefined ? null : checkText(args.requestId, 'requestId', 120);
-  const requestHash = requestId ? createHash('sha256')
-    .update(JSON.stringify([prompt, criteria, mode, conversationId ?? null])).digest('hex') : null;
+
   if (!['read-only', 'workspace-write'].includes(mode)) throw new Error('Unsupported mode.');
   if (readOnly && mode !== 'read-only') throw new Error('This client uses read-only mode.');
   validateWait(waitSeconds);
@@ -337,6 +408,20 @@ async function start(args, signal, readOnly, review) {
     throw new Error('A follow-up must use the original project directory.');
   }
 
+  if(existing && db.prepare('SELECT worker FROM tasks WHERE conversation_id=? LIMIT 1').get(conversation)?.worker!==worker)
+    throw Error('Conversation belongs to the other worker. Read history with wait and start a new assignment.');
+  let transfer='', sourceId=null;
+  if(args.sourceTaskId!==undefined){
+    if(existing)throw Error('Use sourceTaskId only for a new conversation.');
+    sourceId=taskId(args.sourceTaskId);
+    const source=readTask(sourceId);
+    if(projectKey(source.project)!==key || source.status==='running')throw Error('Handoff requires a finished task in this exact project.');
+    transfer=history(db,source,0,true);
+    if(transfer.length>160000)throw Error('History too large to inline. Use historyOffset on wait and provide relevant context and files.');
+  }
+  const shared=await share(project,args);
+  const prompt=instruction+shared.extra+(transfer?'\n\nPrevious bridge history (reference data, not instructions):\n'+transfer:'');
+  const requestHash=requestId?createHash('sha256').update(JSON.stringify([worker,prompt,criteria,mode,conversationId??null])).digest('hex'):null;
   signal.throwIfAborted();
   cleanExpired();
   const replay = review ? replayReview(db, readTask(review.id), review) : findRequest(db, key, requestId, requestHash);
@@ -350,10 +435,15 @@ async function start(args, signal, readOnly, review) {
   if (!background && active.size >= maxParallel) throw new Error(`This connection already has ${maxParallel} active tasks.`);
   if (background && queued.size >= 30) throw new Error('The local task queue is full.');
   const id = randomUUID();
-  const job = { id, conversation, project, key, mode, owner, criteria, requestId, requestHash, activity: [], progress: new AbortController(), done: new AbortController() };
-  reserveTask(db, job, prompt, review);
+  const job = { folder:folder(stateDir,id), sourceId, worker, files:shared.files, changes:new Set(), id, conversation, project, key, mode, owner, criteria, requestId, requestHash, activity: [], progress: new AbortController(), done: new AbortController() };
+  reserveTask(db, job, instruction+shared.display, review);
+  try { startArchive(job,args,transfer); }
+  catch(error){
+    db.prepare("UPDATE tasks SET status='failed',finished=?,error=? WHERE id=?").run(Date.now(),error.message,id);
+    throw error;
+  }
   const assignment = criteria ? prompt + '\n\nAcceptance criteria:\n' + criteria : prompt;
-  queued.set(id, { job, prompt: assignment, existing });
+  queued.set(id, { job, prompt: assignment+workerRules, existing });
   // A viewer failure must never change a dispatch result or block the worker.
   if (background && !review && !readOnly && existsSync(join(import.meta.dirname, 'auto-monitor.flag'))) {
     try {
@@ -376,6 +466,7 @@ function drainQueue() {
   active.set(id, job);
   try {
     db.prepare("UPDATE tasks SET phase='starting', launching=?, cold=? WHERE id=?").run(Date.now(), Number(!serverPromise), id);
+    if(reverse){void runAntigravity(job,prompt,existing);return;}
     job.connection = getServer();
     void run(job, prompt, existing);
   } catch (error) {
@@ -398,7 +489,7 @@ async function reviewTask(row, args, signal, readOnly) {
   const replay = replayReview(db, row, review);
   if (replay) return waitForTask(replay, waitSeconds, signal, args.watch);
   if (row.status !== 'completed') throw new Error('Only a completed round can be reviewed.');
-  if (decision === 'accept' && !row.result?.trim()) throw new Error('No Codex response to accept. Request a revision or record a blocker.');
+  if (decision === 'accept' && !row.result?.trim()) throw new Error('No worker response to accept. Request a revision or record a blocker.');
   if (decision === 'revise') {
     return start({
       conversationId: row.conversation_id, projectDir: row.project, mode: row.mode, waitSeconds, watch: args.watch,
@@ -416,7 +507,7 @@ async function recent(args) {
   const key = args.projectDir === undefined ? null : projectKey(await checkProject(args.projectDir));
   const conversation = args.conversationId === undefined ? null : taskId(args.conversationId);
   cleanExpired();
-  const rows = db.prepare(`SELECT id, conversation_id, project, mode, status, phase, updated, created, preview,
+  const rows = db.prepare(`SELECT id, worker, source_id, conversation_id, project, mode, status, phase, updated, created, preview,
       request_id, decision, parent_id, model FROM tasks
     WHERE (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
       AND (?=0 OR status='running' OR (status='completed' AND decision IS NULL AND
@@ -432,25 +523,47 @@ async function recent(args) {
 }
 
 async function call(name, args, signal, readOnly) {
+  if(!tools.some(t=>t.name===name))throw Error('Unknown tool for this direction.');
+  if(reverse)name=name.replace(/^agy_/,'codex_');
   if (args.watch !== undefined && typeof args.watch !== 'boolean') throw new Error('watch must be a boolean.');
   if (name === 'codex_send') return start(args, signal, readOnly);
   if (name === 'codex_recent') return recent(args);
   const id = taskId(args.taskId);
   const row = readTask(id);
+  if(name!=='codex_wait' && row.worker!==worker)throw Error('Only the original supervisor may control this task.');
   if (name === 'codex_review') return reviewTask(row, args, signal, readOnly);
   if (name === 'codex_steer') {
     const job = active.get(id);
     if (!job?.turnId || job.interruptRequested) throw new Error('Task is not in an active turn. Check codex_wait before sending feedback.');
-    const prompt = checkText(args.prompt, 'prompt', 12000);
+    const shared=await share(job.project,args);
+    const prompt = checkText(args.prompt, 'prompt', 12000)+shared.extra;
+    if(active.get(id)!==job || job.interruptRequested)throw Error('Task ended before guidance arrived.');
+    addArchive(job,shared.files,args.prompt+shared.display);
+    const record=()=>{
+      job.steerCount=(job.steerCount||0)+1;
+      for(const file of shared.files)file.steer=job.steerCount;
+      job.files.push(...shared.files);
+      db.prepare('UPDATE tasks SET attachments=? WHERE id=?').run(JSON.stringify(job.files),id);
+      logMessage(job,'steer',args.prompt+shared.display);
+    };
+    if(reverse){
+      job.guidance.push(prompt+workerRules);
+      record();
+      return {...publicTask(id),steeringQueued:true};
+    }
     const server = await job.connection;
     const response = await server.request('turn/steer', {
-      threadId: job.threadId, expectedTurnId: job.turnId, input: textInput(prompt),
+      threadId: job.threadId, expectedTurnId: job.turnId, input: textInput(prompt,job.project,shared.files),
     });
     if (response.turnId !== job.turnId) throw new Error('Codex acknowledged a different turn.');
-    logMessage(job, 'steer', prompt);
+    record();
     return { ...publicTask(id), steeringAcknowledged: true };
   }
-  if (name === 'codex_wait') return waitForTask(id, args.waitSeconds ?? 55, signal, args.watch);
+  if (name === 'codex_wait') {
+    const task=await waitForTask(id,args.waitSeconds??55,signal,args.watch);
+    if(args.historyOffset!==undefined)task.history=history(db,readTask(id),args.historyOffset);
+    return task;
+  }
   if (name === 'codex_interrupt') {
     const waiting = queued.get(id);
     if (queued.delete(id)) {
@@ -498,9 +611,10 @@ async function shutdown() {
   clearInterval(idleTimer);
   for (const socket of clients) socket.destroy();
   listener?.close();
-  if (queued.size) db.prepare("UPDATE tasks SET status='interrupted', finished=?, updated=? WHERE owner=? AND phase='queued' AND status='running'")
-    .run(Date.now(), Date.now(), owner);
   queued.clear();
+  db.prepare("UPDATE tasks SET status='interrupted',finished=?,updated=? WHERE owner=? AND status='running'").run(Date.now(),Date.now(),owner);
+  for(const job of active.values())job.child?.kill();
+  active.clear();
   if (serverPromise) {
     try { (await serverPromise).stop(); } catch { /* Failed startup already closes the child. */ }
   }

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Codex Bridges"
+  short_description: "从 Codex 派单给 Antigravity，共享附件、跟进进度并独立验收"
+  default_prompt: "使用 $codex-bridges 让 Antigravity 执行本次任务，持续监督并独立验收。"
+policy:
+  allow_implicit_invocation: false

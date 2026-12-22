@@ -20,7 +20,7 @@ export function openStore(stateDir) {
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
     for (const [name, type] of Object.entries({
-      phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
+      worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
       criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
       reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT', assignment: 'TEXT',
@@ -90,11 +90,11 @@ export function reserveTask(db, job, prompt, review) {
     const now = Date.now();
     db.prepare(`INSERT INTO tasks
       (id, conversation_id, project, project_key, mode, status, owner, updated, phase, preview,
-       created, criteria, parent_id, request_id, request_hash, assignment)
-      VALUES (?, ?, ?, ?, ?, 'running', ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`)
+       created, criteria, parent_id, request_id, request_hash, assignment, worker, attachments,source_id,executor_pid)
+      VALUES (?, ?, ?, ?, ?, 'running', ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(job.id, job.conversation, job.project, job.key, job.mode, job.owner, now,
         prompt.trim().replace(/\s+/g, ' ').slice(0, 160), now, job.criteria, review?.id ?? null,
-        job.requestId, job.requestHash, prompt);
+        job.requestId, job.requestHash, prompt, job.worker ?? 'codex', JSON.stringify(job.files??[]),job.sourceId??null,process.pid);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

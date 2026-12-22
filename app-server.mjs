@@ -13,7 +13,9 @@ export class AppServer extends EventEmitter {
     const env = Object.fromEntries(Object.entries(process.env).filter(
       ([key]) => !/^CODEX_/i.test(key) || key.toUpperCase() === 'CODEX_HOME',
     ));
-    const args = ['app-server', '--listen', 'stdio://', '-c', 'mcp_servers={}', '-c', 'features.hooks=false'];
+    // Codex merges configured MCP tables. An empty table alone leaves the reverse bridge enabled.
+    const args = ['app-server', '--listen', 'stdio://', '-c', 'mcp_servers={}',
+      '-c', 'mcp_servers.codex_bridges={enabled=false,command="node"}', '-c', 'features.hooks=false'];
     this.child = spawn(executable, args, { cwd, env, windowsHide: true });
     this.child.stderr.setEncoding('utf8');
     this.child.stderr.on('data', chunk => { this.#stderr = (this.#stderr + chunk).slice(-2000); });

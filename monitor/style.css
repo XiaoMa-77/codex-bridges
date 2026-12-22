@@ -160,6 +160,8 @@ article>.bar,.eventPanel>.bar {height:54px;padding-inline:var(--inset);border-bo
 .entry.system {padding-inline:0;align-items:center;--identity:var(--muted)}
 .avatar {display:block;width:33px;height:33px;border-radius:10px;background:transparent center/cover no-repeat;transition:transform .24s var(--spring),box-shadow .24s var(--ease)}
 .entry .avatar {position:absolute;left:0;top:1px}
+.avatar.worker.Antigravity {background-image:url('/antigravity.svg');background-size:107%}
+.avatar.lead.Codex {background-image:url('/codex.svg');background-size:76%;background-color:#fff}
 .avatar.worker {background-color:#fff;background-image:url('/codex.svg');box-shadow:0 0 0 1px color-mix(in srgb,var(--worker) 36%,var(--edge)),0 3px 10px color-mix(in srgb,var(--worker) 16%,transparent)}
 .avatar.lead {border-radius:50%;background-image:url('/antigravity.svg');background-size:107%;box-shadow:0 0 0 1px color-mix(in srgb,var(--lead) 44%,var(--edge)),0 3px 10px color-mix(in srgb,var(--lead) 18%,transparent);left:auto;right:0}
 .who {min-height:25px;gap:8px;font-size:13px;margin-bottom:5px}
@@ -371,3 +373,38 @@ body.still::before,body.still::after,.still :is(.session,.working small,#sync,#b
   *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .session:hover:not(:active),button:active,a:active {transform:none}
 }
+
+/* Archived attachments and deliverables */
+.fileGrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));width:min(100%,490px);gap:8px;margin-top:8px}
+.lead .fileGrid {direction:rtl}
+.fileCard {direction:ltr}
+.fileGrid:has(:only-child.fileCard) {width:min(100%,270px)}
+.fileCard {display:flex;align-items:center;gap:12px;min-width:0;text-align:left;border:1px solid var(--edge);border-radius:12px;padding:12px;background:var(--panel);color:var(--ink);box-shadow:0 2px 6px #13244508;transition:transform .16s,border-color .16s}
+.fileCard:enabled:hover,.fileCard:focus-visible {border-color:var(--identity);transform:translateY(-1px)}
+.fileCard svg {width:17px;height:17px;flex:none;color:var(--muted)}
+.fileCard:enabled:hover svg {color:var(--identity)}
+.fileCard:disabled svg {visibility:hidden}
+.fileInfo {min-width:0;flex:1;display:grid;gap:4px}
+.fileInfo b,.fileInfo small {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.fileInfo b {font-size:14px;font-weight:600}
+.fileInfo small {font-size:11px;color:var(--muted)}
+.fileType {width:33px;height:40px;flex:none;display:grid;place-items:center;padding-top:6px;border-radius:5px;clip-path:polygon(0 0,68% 0,100% 27%,100% 100%,0 100%);background:linear-gradient(45deg,#fff6 49%,transparent 50%) top right/11px 11px no-repeat,#58718f;color:white;font:bold 10px 'Segoe UI',sans-serif}
+.fileType[data-ext=PDF] {background-color:#dc414e}
+.fileType[data-ext=W] {background-color:#3265d1;font-size:18px}
+.fileType[data-ext=X] {background-color:#138659;font-size:18px}
+.fileType[data-ext=P] {background-color:#d65427;font-size:18px}
+.fileType:is([data-ext=PNG],[data-ext=JPG],[data-ext=JPEG],[data-ext=WEBP]) {background-color:#7953c7}
+
+/* Aurora pointer interactions: decorative, bounded and non-intercepting. */
+#effects[aria-pressed="true"] {color:var(--worker)}
+#effects[aria-pressed="false"] {opacity:.55}
+.panel.lit::before {background:radial-gradient(360px circle at var(--mx) var(--my),color-mix(in srgb,var(--worker) 11%,transparent),transparent 72%)}
+:root[data-theme="porcelain"] .panel.lit::before {background:radial-gradient(320px circle at var(--mx) var(--my),color-mix(in srgb,var(--worker) 7%,transparent),transparent 72%)}
+#pointerFX {position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden}
+.pointer-ember {position:absolute;left:0;top:0;width:10px;height:10px;border-radius:50%;background:var(--worker);box-shadow:0 0 12px 3px color-mix(in srgb,var(--lead) 46%,transparent);opacity:0;pointer-events:none}
+.pointer-ring {position:absolute;left:0;top:0;width:26px;height:26px;border:1px solid var(--worker);border-radius:100%;opacity:0;pointer-events:none}
+body.effects-off #pointerFX {display:none}
+body.effects-off::before,body.effects-off::after {animation-play-state:paused}
+body.effects-off :is(.panel,.session).lit::before,body.effects-off :is(.panel,.session).lit::after {display:none}
+@media (prefers-reduced-motion:reduce),(pointer:coarse) {#pointerFX {display:none}}
+@media (max-width:380px) {#effects {width:26px;height:26px}}

@@ -3,7 +3,10 @@
 param(
     [Parameter(Mandatory)] [string[]] $WorkspaceRoot,
     [string] $CodexExecutable,
+    [string] $InstallRoot,
     [switch] $OpenMonitor,
+    [switch] $Bidirectional,
+    [string] $AntigravityExecutable,
     [string] $ConfigPath = (Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json')
 )
 
@@ -40,10 +43,45 @@ $projects = @($WorkspaceRoot | ForEach-Object {
     if (-not (Test-Path -LiteralPath $_ -PathType Container)) { throw "Workspace root is not a directory: $_" }
     (Resolve-Path -LiteralPath $_).Path
 })
-$installPath = Join-Path $env:LOCALAPPDATA 'AntigravityCodex\bridge'
-$statePath = Join-Path $env:LOCALAPPDATA 'AntigravityCodex\state'
+$InstallRoot = & "$PSScriptRoot\Get-BridgeRoot.ps1" -InstallRoot $InstallRoot -ConfigPath $ConfigPath
+$legacy = Join-Path $env:LOCALAPPDATA 'AntigravityCodex\bridge'
+$installPath = Join-Path $InstallRoot 'bridge'
+$statePath = Join-Path $InstallRoot 'state'
+$oldProxy = Join-Path $legacy 'desktop-proxy.mjs'
+$oldBridge = Join-Path $legacy 'bridge.mjs'
 $bridge = Join-Path $installPath 'bridge.mjs'
 $proxy = Join-Path $installPath 'desktop-proxy.mjs'
+if (Test-Path -LiteralPath (Join-Path $installPath 'reverse.flag')) {
+    $Bidirectional = $true
+    if (-not $AntigravityExecutable) { $AntigravityExecutable = (Get-Content -LiteralPath (Join-Path $installPath 'reverse.flag') -Raw).Trim() }
+}
+if ($Bidirectional) {
+    if (-not $AntigravityExecutable) {
+        $AntigravityExecutable = Join-Path $env:USERPROFILE '.gemini\bin\agy.exe'
+        if (-not (Test-Path -LiteralPath $AntigravityExecutable)) {
+            $AntigravityExecutable = (Get-Command agy.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        }
+    }
+    $agy = (Resolve-Path -LiteralPath $AntigravityExecutable).Path
+    if ([IO.Path]::GetExtension($agy) -ne '.exe') { throw 'Expected native agy.exe' }
+    $help = & $agy --help 2>&1 | Out-String
+    if ($help -notmatch 'stream-json' -or $help -notmatch '--sandbox') { throw 'Update Antigravity CLI for stream-json and sandbox support.' }
+    $codexHome = $env:CODEX_HOME ?? (Join-Path $env:USERPROFILE '.codex')
+    $reverseSkill = Join-Path $codexHome 'skills\codex-bridges'
+    $reverseSource = Join-Path $PSScriptRoot 'codex-client\codex-bridges'
+    $manifestPath = Join-Path $reverseSkill '.bridge-files.json'
+    $manifest = @{}
+    if (Test-Path -LiteralPath $manifestPath) { $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json -AsHashtable }
+    foreach ($file in 'SKILL.md','agents/openai.yaml') {
+        $dest = Join-Path $reverseSkill $file
+        if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest).Hash -ne $manifest[$file]) { throw "Preserving custom skill at $dest" }
+    }
+    $priorServer = & $codex mcp get codex_bridges --json 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $transport = ($priorServer | ConvertFrom-Json).transport
+        if ($transport.args[0] -notin @($proxy,$oldProxy) -or $transport.args[1] -ne '--agy') { throw 'An unrelated Codex MCP uses codex_bridges.' }
+    }
+}
 $config = @{}
 if (Test-Path -LiteralPath $ConfigPath -PathType Leaf) {
     $contents = Get-Content -Raw -LiteralPath $ConfigPath
@@ -54,7 +92,7 @@ if (-not $config.Contains('mcpServers')) { $config['mcpServers'] = @{} }
 if ($config['mcpServers'] -isnot [System.Collections.IDictionary]) { throw 'Expected mcpServers to be a JSON object.' }
 $name = 'codex_bridge'
 $previous = $config['mcpServers'][$name]
-if ($previous -and $previous.args[0] -notin @($bridge, $proxy)) { throw "The MCP name $name is already in use by another installation." }
+if ($previous -and $previous.args[0] -notin @($bridge, $proxy, $oldBridge, $oldProxy)) { throw "The MCP name $name is already in use by another installation." }
 
 $ConfigPath = [IO.Path]::GetFullPath($ConfigPath)
 $skillDir = Join-Path (Split-Path -Parent $ConfigPath) 'skills\codex_bridges'
@@ -78,8 +116,9 @@ if (Test-Path -LiteralPath $hooksPath) {
 }
 $gate = Join-Path $installPath 'selection.mjs'
 $gateName = 'codex-bridges-selection'
+$oldGate = '"{0}" "{1}"' -f $node, (Join-Path $legacy 'selection.mjs')
 $gateCommand = '"{0}" "{1}"' -f $node, $gate
-if ($hooks.Contains($gateName) -and $hooks[$gateName].PreToolUse[0].hooks[0].command -ne $gateCommand) {
+if ($hooks.Contains($gateName) -and $hooks[$gateName].PreToolUse[0].hooks[0].command -notin @($gateCommand,$oldGate)) {
     throw "Another hook already uses $gateName."
 }
 $hooks[$gateName] = @{
@@ -90,11 +129,35 @@ $hooks[$gateName] = @{
     })
 }
 
-$modules = @('monitor.mjs', 'monitor/view.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
+$modules = @('archive.mjs','antigravity.mjs','shared.mjs','monitor.mjs', 'monitor/view.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
 foreach ($module in $modules) {
     & $node --check (Join-Path $PSScriptRoot $module)
     if ($LASTEXITCODE) { throw "Invalid runtime module $module" }
 }
+if (-not (Test-Path -LiteralPath $InstallRoot)) {
+    New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
+    $acl = Get-Acl -LiteralPath $InstallRoot
+    $acl.SetAccessRuleProtection($true,$false)
+    foreach ($sid in [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18','S-1-5-32-544') {
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            [Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+    }
+    Set-Acl -LiteralPath $InstallRoot -AclObject $acl
+}
+$actualRoot = & $node -e "console.log(require('node:fs').realpathSync.native(process.argv[1]))" $InstallRoot
+if ($LASTEXITCODE -or [IO.Path]::GetPathRoot($actualRoot) -eq [IO.Path]::GetPathRoot($env:SystemRoot)) { throw '安装目录实际指向系统盘或不可用。' }
+if ($previous -and $previous.args[0] -eq $oldProxy -and (Test-Path -LiteralPath $previous.args[3])) {
+    $priorState = & $node -e "console.log(require('node:fs').realpathSync.native(process.argv[1]))" $previous.args[3]
+    if ($priorState -ne $statePath) {
+        if (Test-Path -LiteralPath $statePath) { throw '新旧数据目录同时存在。请先核对任务记录，避免覆盖。' }
+        if (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like "*$legacy*" }) {
+            throw '请先关闭旧桥接和监看服务后再迁移。'
+        }
+        Copy-Item -LiteralPath $priorState -Destination $statePath -Recurse
+        Write-Warning "已复制历史数据，原目录保留作备份：$priorState"
+    }
+}
+Write-Output "Bridge home: $InstallRoot"
 New-Item -ItemType Directory -Path $installPath, $skillDir -Force | Out-Null
 foreach ($module in $modules) {
     if ($module -notlike 'monitor/*') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $module) -Destination $installPath }
@@ -104,6 +167,7 @@ New-Item -ItemType Directory -Path $viewer -Force | Out-Null
 foreach ($asset in 'index.html', 'style.css', 'view.js', 'antigravity.svg', 'codex.svg', 'LICENSE-lobe-icons.txt') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'extract.py') -Destination $installPath
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Open-Monitor.cmd') -Destination $installPath
 @{ configPath = $ConfigPath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installPath 'monitor-config.json') -Encoding utf8
 $flag = Join-Path $installPath 'auto-monitor.flag'
@@ -163,3 +227,16 @@ try {
 Write-Output "Registered $name in $ConfigPath"
 Write-Output "Allowed projects: $($projects -join ', ')"
 Write-Output "Codex: $codex"
+if ($Bidirectional) {
+    & $codex mcp add codex_bridges -- $node $proxy --agy $bridge $agy $statePath @projects
+    if ($LASTEXITCODE) { throw 'Failed to register the reverse Codex MCP.' }
+    New-Item -ItemType Directory -Path (Join-Path $reverseSkill 'agents') -Force | Out-Null
+    foreach ($file in 'SKILL.md','agents/openai.yaml') {
+        $dest = Join-Path $reverseSkill $file
+        Copy-Item -LiteralPath (Join-Path $reverseSource $file) -Destination $dest
+        $manifest[$file] = (Get-FileHash -LiteralPath $dest).Hash
+    }
+    $agy | Set-Content -LiteralPath (Join-Path $installPath 'reverse.flag') -Encoding utf8
+    $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
+    Write-Output "Codex supervisor skill: $reverseSkill"
+}

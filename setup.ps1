@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param()
+param([string]$InstallRoot)
 $ErrorActionPreference = 'Stop'
 try {
     Write-Host 'Codex Bridges | Windows 安装向导' -ForegroundColor Cyan
@@ -14,10 +14,12 @@ try {
     if (Test-Path -LiteralPath $path) {
         $entry = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable).mcpServers.codex_bridge
     }
-    $install = Join-Path $env:LOCALAPPDATA 'AntigravityCodex\bridge'
+    $InstallRoot = & "$PSScriptRoot\Get-BridgeRoot.ps1" -InstallRoot $InstallRoot -ConfigPath $path
+    $install = Join-Path $InstallRoot 'bridge'
+    Write-Host "程序、任务记录和文件归档将保存在 $InstallRoot"
     $roots = @()
     $codex = ''
-    if ($entry -and $entry.args[0] -eq (Join-Path $install 'desktop-proxy.mjs')) {
+    if ($entry -and $entry.args[0] -in @((Join-Path $install 'desktop-proxy.mjs'),(Join-Path $env:LOCALAPPDATA 'AntigravityCodex\bridge\desktop-proxy.mjs'))) {
         $roots = @($entry.args | Select-Object -Skip 4)
         if (Test-Path -LiteralPath $entry.args[2] -PathType Leaf) { $codex = $entry.args[2] }
         Write-Host '将保留原有授权目录。若要缩小范围，请改用 install.ps1 的完整目录列表。'
@@ -44,12 +46,17 @@ try {
     $choice = (Read-Host "以后新派单时自动打开监看页？[$default]").Trim()
     if ($choice -and $choice -notin @('y','n')) { throw '选项无效，安装已取消。' }
     $auto = if ($choice) { $choice -eq 'y' } else { $openByDefault }
+    $both = Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.gemini\bin\agy.exe')
+    $both = $both -or [bool](Get-Command agy.exe -CommandType Application -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $install 'reverse.flag'))
+    if ($both) { Write-Host '已检测到双向桥接配置或 agy.exe，将在 Codex 注册 codex_bridges MCP 和指挥技能，支持双向派单。' }
     Write-Host "授权范围：$($roots -join '，')"
     Write-Host "将注册 codex_bridge、/codex_bridges 技能和选择钩子。自动打开监看页：$auto"
+    if (-not $both) { Write-Host '未找到 agy.exe，本次仅启用 Antigravity 指挥 Codex。双向部署请参阅 docs/setup.md。' }
     if ((Read-Host '确认安装？[y/N]').Trim() -ne 'y') { Write-Host '已取消。'; exit 0 }
-    & (Join-Path $PSScriptRoot 'install.ps1') -WorkspaceRoot $roots -CodexExecutable $codex -OpenMonitor:$auto
+    & (Join-Path $PSScriptRoot 'install.ps1') -WorkspaceRoot $roots -InstallRoot $InstallRoot -CodexExecutable $codex -OpenMonitor:$auto -Bidirectional:$both
     Write-Host '安装完成。请在 Antigravity 打开新会话并发送以下指令。' -ForegroundColor Green
     Write-Host '/codex_bridges 只用 codex_recent 查询最近 5 条任务，不派新任务。'
+    if ($both) { Write-Host '在 Codex 新会话中选择 $codex-bridges，使用 agy_recent 检查连接。' }
     Write-Host '双击 Open-Monitor.cmd 可随时打开本机监看页。'
 } catch {
     Write-Host "安装未完成。$($_.Exception.Message)" -ForegroundColor Red

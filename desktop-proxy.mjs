@@ -7,7 +7,8 @@ import { createConnection } from 'node:net';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const [bridge, codex, state, ...roots] = process.argv.slice(2);
+const reverse=process.argv[2]==='--agy';
+const [bridge, codex, state, ...roots] = process.argv.slice(reverse?3:2);
 if (process.platform !== 'win32' || !roots.length || ![bridge, codex, state, ...roots].every(path => path && isAbsolute(path))) {
   throw new Error('Usage on Windows: node desktop-proxy.mjs <bridge.mjs> <codex.exe> <state directory> <allowed root> [...]');
 }
@@ -30,8 +31,8 @@ async function openExecutor() {
 
   const configuration = await Promise.all([codex, state, ...roots].map(path => realpath(path)));
   // Never attach an upgraded client to an older executor that lacks its tools.
-  const hash = createHash('sha256').update(JSON.stringify([key, ...configuration.map(path => path.toLowerCase())]));
-  for (const file of [bridge, ...['app-server.mjs', 'store.mjs', 'protocol.mjs'].map(name => join(dirname(bridge), name))]) {
+  const hash = createHash('sha256').update(JSON.stringify([key, reverse, ...configuration.map(path => path.toLowerCase())]));
+  for (const file of [bridge, ...['archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs', 'store.mjs', 'protocol.mjs'].map(name => join(dirname(bridge), name))]) {
     hash.update(await readFile(file));
   }
   const fingerprint = hash.digest('hex').slice(0, 32);
@@ -63,7 +64,7 @@ async function openExecutor() {
     const diagnostics = await open(join(state, 'executor-startup.log'), 'a');
     let child, launchError;
     try {
-      child = spawn(process.execPath, [bridge, codex, state, ...roots], {
+      child = spawn(process.execPath, [bridge, ...(reverse?['--agy']:[]), codex, state, ...roots], {
         env: { ...process.env, CODEX_BRIDGES_PIPE: pipe, CODEX_BRIDGES_KEY: key },
         detached: true, stdio: ['ignore', 'ignore', diagnostics.fd], windowsHide: true,
       });
@@ -81,7 +82,7 @@ async function openExecutor() {
   return socket;
 }
 
-const tools = toolDefinitions(roots);
+const tools = toolDefinitions(roots,reverse);
 const pending = new Map();
 let executor;
 const reply = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');

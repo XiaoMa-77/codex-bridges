@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
-import { readFileSync, existsSync, realpathSync, writeFileSync, mkdirSync } from 'node:fs';
+import { statSync, createReadStream, readFileSync, existsSync, realpathSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, relative, sep, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -24,12 +24,13 @@ const inside = (root, path) => {
 
 export function snapshot(db, roots, requested) {
   const tasks = [];
+  const visible=new Map();
   const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision FROM tasks ORDER BY created DESC,rowid DESC');
   for (const row of query.iterate()) {
-    if (!roots.some(root => inside(root, row.project))) continue;
-    tasks.push({id:row.id, conversation:row.conversation_id, project:row.project, preview:row.preview,
+    if (!visible.has(row.project))visible.set(row.project,roots.some(root=>inside(root,row.project)));
+    if (!visible.get(row.project)) continue;
+    tasks.push({id:row.id, conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
       status:row.status, review:reviewState(row), created:row.created ?? row.updated});
-    if (tasks.length >= 100) break;
   }
   const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running') ?? tasks[0];
   if (!selected) return { tasks, rounds:[] };
@@ -40,10 +41,11 @@ export function snapshot(db, roots, requested) {
       id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
       launching:r.launching, serverReady:r.server_ready, firstOutput:r.first_output, cold:r.cold,
       mode:r.mode, model:r.model, status:r.status, phase:r.phase, review:reviewState(r), reviewed:r.reviewed,
+      sourceTaskId:r.source_id, worker:r.worker||'codex', attachments:JSON.parse(r.attachments||'[]'), outputs:JSON.parse(r.outputs||'[]'),
       assignment:r.assignment || r.preview, summaryOnly:!r.assignment, criteria:r.criteria, parent:r.parent_id,
       messages:messages ? messages.all(r.id) : [], live:r.live, result:r.result, truncated:!!r.truncated,
       error:r.error, evidence:r.evidence, feedback:r.feedback, activity:JSON.parse(r.activity || '[]'),
-      thread:idPattern.test(r.thread_id) ? r.thread_id : null,
+      thread:r.worker!=='antigravity' && idPattern.test(r.thread_id) ? r.thread_id : null,
     }));
   return { tasks, rounds, selected:selected.id };
 }
@@ -73,12 +75,30 @@ export async function serveMonitor(config) {
       if (req.url==='/ping') return reply(200, JSON.stringify({build,proof:digest(token), active:Date.now()-lastSeen<30000}));
       if (req.headers.authorization!=='Bearer '+token) return reply(401,'{}');
       const url = new URL(req.url,origin);
-      if (url.pathname!=='/api') return reply(404,'{}');
+      const download=url.pathname.match(/^\/files\/([a-f0-9-]+)\/(inputs|outputs)\/(\d+)$/);
+      if (url.pathname!=='/api' && !download) return reply(404,'{}');
       lastSeen=Date.now();
       const { state, roots }=config();
       const path=join(state,'tasks.sqlite');
       if (!existsSync(path)) return reply(200,'{"tasks":[],"rounds":[]}');
       db ??= new DatabaseSync(path,{readOnly:true,timeout:1000});
+      if(download){
+        const [,id,section,index]=download;
+        if(!idPattern.test(id))return reply(404,'{}');
+        const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+        if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
+        const file=JSON.parse((section==='inputs'?row.attachments:row.outputs)||'[]')[index];
+        if(!file || file.archived===false || (file.batch && !idPattern.test(file.batch)))return reply(404,'{}');
+        const base=join(state,'tasks',id,section,file.batch||'');
+        const full=join(base,file.path);
+        if(!existsSync(full)||!inside(state,full)||!inside(base,full)||!statSync(full).isFile())return reply(404,'{}');
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment',
+          'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+        const stream=createReadStream(full);
+        stream.on('error',()=>res.destroy()).pipe(res);
+        res.on('close',()=>stream.destroy());
+        return;
+      }
       const value=JSON.stringify(snapshot(db,roots,url.searchParams.get('task')));
       const tag='"'+digest(value)+'"';
       res.setHeader('ETag',tag);
@@ -88,9 +108,7 @@ export async function serveMonitor(config) {
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
   origin='http://127.0.0.1:'+server.address().port;
-  const started=Date.now();
-  const idle=setInterval(()=>{ if(Date.now()-Math.max(started,lastSeen)>900000) server.close(); },30000);
-  server.on('close',()=>{clearInterval(idle);db?.close();});
+  server.on('close',()=>db?.close());
   return {server,origin,token};
 }
 

@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 // Run an isolated protocol fixture with Node as the executable. No network or account.
 function fixture() {
+  require('node:assert/strict').ok(process.argv.includes('mcp_servers.codex_bridges={enabled=false,command="node"}'));
   const send = o => console.log(JSON.stringify(o));
   const readline = require('node:readline');
   readline.createInterface({ input: process.stdin }).on('line', line => {
@@ -24,6 +25,10 @@ function fixture() {
       'turn/start': {turn:{id:'turn'}},
     }[method];
     send({id,result});
+    if (method === 'turn/interrupt') {
+      send({method:'turn/completed',params:{threadId:params.threadId,turn:{id:params.turnId,status:'interrupted'}}});
+      return;
+    }
     if (method !== 'turn/start') return;
     const done = params.input[0].text.includes('Supervisor feedback:');
     const event = (name, data) => send({method:name,params:{threadId:params.threadId,...data}});
@@ -31,6 +36,7 @@ function fixture() {
     for (const text of ['Inspecting', 'Testing', 'Verifying']) {
       event('item/completed',{item:{type:'agentMessage',phase:'commentary',text}});
     }
+    if (params.input[0].text.includes('stop manually')) return;
     setTimeout(() => {
       event('item/completed',{item:{type:'agentMessage',phase:'final_answer',text:done?'corrected':'draft'}});
       event('turn/completed',{turn:{id:'turn',status:'completed'}});
@@ -38,12 +44,33 @@ function fixture() {
   });
 }
 
-function client(t, proxy = false) {
+function client(t, proxy = false, accelerateLongTimers = false, reverse = false) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
   const state = join(root,'state');
   writeFileSync(join(root, 'app-server'), '(' + fixture.toString() + ')();');
   const args = [resolve(import.meta.dirname,'../bridge.mjs'),process.execPath,state,root];
+  if(reverse){
+    // Substitute only the external agy binary. Run the actual NDJSON and SQLite code.
+    const hook=join(root,'mock.cjs');
+    writeFileSync(join(root,'fake.cjs'),'('+fakeAntigravity.toString()+')();');
+    writeFileSync(hook,`
+      const cp=require('node:child_process'), spawn=cp.spawn;
+      cp.spawn=(exe,args,options)=>spawn(exe,['fake.cjs',...args],options);
+      require('node:module').syncBuiltinESMExports();
+    `);
+    args.splice(1,0,'--agy');
+    args.unshift('--require',hook);
+  }
   if (proxy) args.unshift(resolve(import.meta.dirname,'../desktop-proxy.mjs'));
+  if (accelerateLongTimers) {
+    // Only accelerate long deadlines in the isolated bridge, not the worker or MCP waits.
+    const preload = join(root,'accelerate.cjs');
+    writeFileSync(preload,`
+      const schedule = global.setTimeout;
+      global.setTimeout = (fn, ms, ...args) => schedule(fn, ms >= 900000 ? 5 : ms, ...args);
+    `);
+    args.unshift('--require',preload);
+  }
   const child = spawn(process.execPath,args,{windowsHide:true,stdio:['pipe','pipe','inherit']});
   const lines = createInterface({input:child.stdout})[Symbol.asyncIterator]();
   t.after(async () => {
@@ -71,6 +98,17 @@ function client(t, proxy = false) {
   }
   return { root, state, request, call };
 }
+
+test('long turns finish naturally and can still be interrupted manually', {timeout:10000},async t=>{
+  const {root,call}=client(t,false,true);
+  const start=prompt=>call('codex_send',{projectDir:root,prompt,watch:true});
+  const wait=taskId=>call('codex_wait',{taskId,watch:false,waitSeconds:4});
+  const first=await start('finish naturally');
+  assert.equal((await wait(first.taskId)).status,'completed');
+  const second=await start('stop manually');
+  await call('codex_interrupt',{taskId:second.taskId});
+  assert.equal((await wait(second.taskId)).status,'interrupted');
+});
 
 test('discovery does not start a worker or create state', {skip:process.platform!=='win32',timeout:10000},async t=>{
   const {state,request}=client(t,true);
@@ -106,4 +144,68 @@ test('progress, review, same-session revision and acceptance over MCP', {timeout
     assert.equal(rounds[1].result,'corrected');
   } finally { db.close(); }
   assert.deepEqual((await call('codex_recent',{pendingOnly:true})).tasks,[]);
+});
+function fakeAntigravity(){
+  const fs=require('node:fs'),assert=require('node:assert/strict');
+  const args=process.argv.slice(2);
+  assert.equal(args[args.indexOf('--print-timeout')+1],'0');
+  assert.ok(JSON.parse(args[args.indexOf('--settings')+1]).permissions.deny.includes('write_file(*)'));
+  const id='00000000-0000-4000-8000-000000000001';
+  const send=o=>console.log(JSON.stringify(o));
+  const input=JSON.parse(fs.readFileSync(0,'utf8')).message.content;
+  const resumed=args.includes('--conversation');
+  if(resumed)assert.equal(args[args.indexOf('--conversation')+1],id);
+  send({event:'init',conversation_id:id});
+  send({event:'step_update',step_update:{step_index:1,step_type:'agent_response',state:'DONE',text_delta:'Reading'}});
+  setTimeout(()=>send({event:'result',result:{status:'SUCCESS',response:(resumed?'continued ':'new ')+input}}),resumed?5:450);
+}
+
+test('reverse dispatch, queued steering, review, shared context and cross-task handoff', {timeout:15000},async t=>{
+  const {root,state,request,call}=client(t,false,false,true);
+  assert.ok((await request('tools/list')).tools.every(tool=>tool.name.startsWith('agy_')));
+  writeFileSync(join(root,'note.txt'),'中文附件');
+  const first=await call('agy_send',{projectDir:root,context:'背景',attachments:['note.txt'],prompt:'read',criteria:'verify'});
+  assert.equal(first.worker,'antigravity');
+  assert.equal(first.attachments[0].path,'note.txt');
+  assert.ok(!first.codexUrl);
+  const taskId=first.taskId;
+  const steer=await call('agy_steer',{taskId,prompt:'extend',attachments:['note.txt']});
+  assert.ok(steer.steeringQueued);
+  const result=await call('agy_wait',{taskId,watch:false,historyOffset:0});
+  assert.match(result.result,/continued .*extend/s);
+  assert.match(result.result,/中文附件/);
+  assert.match(result.history.chunk,/背景/);
+  const revision=await call('agy_review',{taskId,decision:'revise',evidence:'not done',feedback:'fix',watch:false});
+  assert.match(revision.result,/continued .*fix/s);
+  assert.equal(revision.conversationId,first.conversationId);
+  await call('agy_review',{taskId:revision.taskId,decision:'accept',evidence:'verified'});
+  const transferred=await call('agy_send',{projectDir:root,sourceTaskId:revision.taskId,prompt:'continue',watch:false});
+  assert.match(transferred.result,/背景/);
+  assert.match(transferred.result,/verified/);
+  const db=new DatabaseSync(join(state,'tasks.sqlite'),{readOnly:true});
+  try{
+    const round=snapshot(db,[root],first.taskId).rounds[0];
+    assert.equal(round.worker,'antigravity');
+    assert.equal(round.thread,null);
+    assert.equal(round.attachments.length,2);
+  }finally{db.close();}
+});
+
+test('shared files stay project-scoped and retries include file identity',async t=>{
+  const {root,call}=client(t);
+  const post=attachments=>call('codex_send',{projectDir:root,prompt:'read',requestId:'fixture',attachments,watch:false});
+  await assert.rejects(post([process.execPath]),/outside project/);
+  writeFileSync(join(root,'.env'),'secret');
+  await assert.rejects(post(['.env']),/Sensitive/);
+  await assert.rejects(post(['missing.txt']),/ENOENT/);
+  writeFileSync(join(root,'sample.txt'),'data');
+  const done=await post(['sample.txt']);
+  assert.equal(done.attachments[0].sha256.length,64);
+  assert.equal(readFileSync(join(done.archiveDir,'inputs/sample.txt'),'utf8'),'data');
+  assert.equal(readFileSync(join(done.archiveDir,'context/request.md'),'utf8'),'read');
+  assert.equal(readFileSync(join(done.archiveDir,'context/response.md'),'utf8'),'draft');
+  assert.ok(existsSync(join(done.archiveDir,'outputs')));
+  assert.equal((await post(['sample.txt'])).taskId,done.taskId);
+  writeFileSync(join(root,'sample.txt'),'changed');
+  await assert.rejects(post(['sample.txt']),/different instructions/);
 });

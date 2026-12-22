@@ -1,14 +1,21 @@
 # Codex Bridges
 
 [![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v2.3.1-0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
-[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Release](https://img.shields.io/badge/Release-v3.0.0-0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-在 Windows 上按需连接 Antigravity 和 Codex。你在 Antigravity 发出任务，Codex 在指定项目中执行，Antigravity 跟踪进度、独立核验，发现问题就退回修改。结果仍在原来的 Antigravity 对话里查看。
+在 Windows 上按需连接 Antigravity 和 Codex。**从哪边发起，就由哪边指挥、跟进和验收**。两端共享选定任务的指令、项目文件、执行反馈与验收记录。
 
-**按需派单。** 在消息开头加 `/codex_bridges`，让 Antigravity 调用 Codex。普通消息不会派单或触发返工。已有任务的验收结论（通过或受阻）可以不带前缀登记。
+| 发起端 | 在新会话里输入 | 执行端 |
+| --- | --- | --- |
+| Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
+| Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
+
+**快速部署** · [下载 main 分支 ZIP](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip)，完整解压后双击 `Install.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、已登录的 Codex CLI 和 Antigravity。双向使用还需要已登录且支持流式输入的 `agy.exe`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
+
+桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
 
 [安装与项目授权](docs/setup.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
 
@@ -28,7 +35,7 @@
 
 ![深色执行时间线，展示文件变更、已完成的桌面测试和运行中的移动端检查](docs/images/events.png)
 
-## 第一次使用
+## 第一次使用 Antigravity 派单
 
 首次部署请先[准备运行环境](docs/setup.md#准备环境)，完整解压项目，双击 [Install.cmd](Install.cmd)，按提示选择允许访问的项目目录。已安装的用户可以直接从第 1 步开始。
 
@@ -91,6 +98,11 @@
 ```mermaid
 flowchart TD
     U[用户消息] --> A[Antigravity]
+    U --> D[Codex]
+    D -->|选择 Codex Bridges| P[反向 MCP 代理]
+    P <--> G[Antigravity CLI 执行器]
+    G <--> S
+    P -->|返回成果| D
     A -->|普通消息| I[独立处理]
     A -->|选择 /codex_bridges| H[选择检查与 MCP 代理]
     H <--> B[本机 Node.js 执行器]
@@ -104,6 +116,8 @@ flowchart TD
 
 [技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行和验收记录。[协议定义](protocol.mjs)列出完整参数。
 
+从 Codex 发起时，[Codex 技能](codex-client/codex-bridges/SKILL.md)使用对应的 `agy_` 工具。`agy_steer` 在当前原生轮次结束后续接。两个方向的 `send` 和 `steer` 都支持 `attachments` 和 `context`。
+
 | 工具 | 用法 |
 | --- | --- |
 | `codex_send` | 新任务传 `projectDir` 和 `prompt`。建议附 `criteria` 与唯一 `requestId`。继续时传 `conversationId`，按本次任务重新选择权限。 |
@@ -114,3 +128,7 @@ flowchart TD
 | `codex_review` | 提交 `taskId`、`decision` 和 `evidence`。`revise` 还需要 `feedback`，会自动返回新的返工任务。 |
 
 在仓库根目录执行 `node --test` 可运行离线测试，覆盖选择检查、按需启动、模拟执行、验收返工和数据一致性。测试使用临时目录，不消耗模型额度。
+
+### 监看动效
+
+支持跟随光标的卡片聚光、短暂拖尾、按钮点击光环；右上角星形按钮可关闭装饰效果，遵循系统减少动态效果设置。拖尾只在移动时绘制，固定池复用，不持续占用刷新循环。默认非系统 NTFS 盘安装与存储，详见[安装说明](docs/setup.md)。

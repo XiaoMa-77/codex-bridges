@@ -1,0 +1,55 @@
+import {spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {idPattern} from './protocol.mjs';
+
+// Each print request runs one turn. Follow-ups use the exact native conversation.
+export async function agyTurn(executable,job,prompt,onInit,onText,onAction){
+  const deny=['mcp(*)'];
+  if(job.mode==='read-only')deny.push('write_file(*)','command(*)','execute_url(*)');
+  const settings={permissions:{deny},toolPermission:'request-review'};
+  const args=['--print-timeout','0','--sandbox','--mode',job.mode==='read-only'?'plan':'accept-edits',
+    '--settings',JSON.stringify(settings),'--input-format','stream-json','--output-format','stream-json'];
+  if(job.threadId)args.push('--conversation',job.threadId);
+  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^CODEX_|^OPENAI_/i.test(k)));
+  const child=spawn(executable,args,{cwd:job.project,env,windowsHide:true});
+  job.child=child;
+  let result,diagnostic='',init=false,spawnError;
+  const closed=new Promise(resolve=>child.once('close',resolve));
+  child.on('error',e=>{spawnError=e;});
+  child.stdin.on('error',e=>{spawnError=e;});
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data',s=>{diagnostic=(diagnostic+s).slice(-1000);});
+  const stream=createInterface({input:child.stdout});
+  const content='Local bridge assignment. Stay within the current project. '+
+    (job.mode==='read-only'?'Read only. Do not change files.':'Only make the requested edits.')+'\n'+prompt;
+  child.stdin.end(JSON.stringify({event:'user',message:{content}})+'\n');
+  let body='';
+  try{
+    for await(const line of stream){
+      if(!line.trim())continue;
+      const event=JSON.parse(line);
+      if(event.event==='init'){
+        const id=event.conversation_id;
+        if(!idPattern.test(id)||job.threadId && job.threadId!==id)throw Error('Antigravity session mismatch.');
+        onInit(id);
+        init=true;
+      }
+      const step=event.step_update;
+      if(step?.step_type==='agent_response'){
+        body+=step.text_delta||'';
+        if(body)onText(body,step.state==='DONE');
+        if(step.state==='DONE')body='';
+      }
+      if(step?.step_type==='tool')onAction(step);
+      if(event.event==='result')result=event.result;
+    }
+    const code=await closed;
+    if(job.interruptRequested)return;
+    if(spawnError)throw spawnError;
+    if(!init||code!==0||result?.status!=='SUCCESS')throw Error(result?.error||diagnostic||'Antigravity terminated without a result.');
+    return result.response?.trim()||body.trim();
+  }finally{
+    if(child.exitCode===null && !child.killed)child.kill();
+    job.child=null;
+  }
+}
