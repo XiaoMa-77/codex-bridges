@@ -39,6 +39,20 @@
 
 ![深色执行时间线，展示文件变更、已完成的桌面测试和运行中的移动端检查](docs/images/events.png)
 
+## 完整安装：网页 + 桌面 App
+
+首次使用推荐完整安装。Windows 机器需提前装好 PowerShell 7、Node.js 24+、Codex CLI、Antigravity（双向委派还需 agy.exe），在自己的账号中登录两边软件；桌面 App 需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。至少有一个可写的非系统 NTFS 固定盘。
+
+1. 从有访问权限的 GitHub 仓库下载 ZIP 并解压到非系统盘，或使用 Git 克隆。
+2. 在解压后的仓库根目录运行：
+
+    .\Install-Full.cmd
+
+3. 安装向导选择允许访问的项目目录，确认安装。完成后从桌面快捷方式打开 Codex Bridges，或双击 Open-Monitor.cmd 打开浏览器监看。
+4. 重新打开 Antigravity 和 Codex 会话，分别使用 /codex_bridges 与 $codex-bridges 测试。无须消耗模型额度可调用 codex_recent / agy_recent。
+
+网页和桌面端共享同一个本机任务数据库，同时打开也不会重复执行任务。若只要网页，仍可运行 Install.cmd；若只为已有桥接补装 App，则运行 Install-Desktop.cmd。
+
 ## Windows 独立桌面端
 
 安装基础桥接后，双击 [Install-Desktop.cmd](Install-Desktop.cmd)。安装器生成独立的 CodexBridges.exe 和带正式图标的桌面快捷方式；程序、缓存和下载文件位于非系统盘安装目录。

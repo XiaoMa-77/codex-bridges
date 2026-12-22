@@ -6,6 +6,10 @@
 
 需要 Windows、本机 Antigravity、PowerShell 7、Node.js 24 或更高版本，以及支持 `app-server` 的原生 Codex CLI。确认 Codex 可以在本机正常使用，模型提供方已配置或账号已登录。安装桥接不需要另建 API 服务，也不需要运行 `npm install`。
 
+### 完整安装（网页 + 桌面 App）
+
+解压仓库后双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和桌面快捷方式安装。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
+
 ### 使用安装向导
 
 完整解压 ZIP，双击根目录的 `Install.cmd`。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.md#第一次使用-antigravity-派单)检查连接，无需重复运行下面的安装命令。

@@ -1,6 +1,11 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([string]$InstallRoot)
+param(
+    [string]$InstallRoot,
+    [switch]$Desktop,
+    [switch]$NoShortcut,
+    [string]$ConfigPath = (Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json')
+)
 $ErrorActionPreference = 'Stop'
 try {
     Write-Host 'Codex Bridges | Windows 安装向导' -ForegroundColor Cyan
@@ -9,7 +14,7 @@ try {
     if (-not $node) { throw '找不到 Node.js。请安装 Node.js 24 或以上版本后重试。' }
     & $node.Source -e "if (Number(process.versions.node.split('.')[0]) < 24) process.exit(1)"
     if ($LASTEXITCODE) { throw '需要 Node.js 24 或以上版本。' }
-    $path = Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json'
+    $path = $ConfigPath
     $entry = $null
     if (Test-Path -LiteralPath $path) {
         $entry = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable).mcpServers.codex_bridge
@@ -52,8 +57,13 @@ try {
     Write-Host "授权范围：$($roots -join '，')"
     Write-Host "将注册 codex_bridge、/codex_bridges 技能和选择钩子。自动打开监看页：$auto"
     if (-not $both) { Write-Host '未找到 agy.exe，本次仅启用 Antigravity 指挥 Codex。双向部署请参阅 docs/setup.md。' }
+    if ($Desktop) { Write-Host '本次安装包括原生 Windows 桌面端（WebView2），与网页共享同一套界面和状态。' }
     if ((Read-Host '确认安装？[y/N]').Trim() -ne 'y') { Write-Host '已取消。'; exit 0 }
-    & (Join-Path $PSScriptRoot 'install.ps1') -WorkspaceRoot $roots -InstallRoot $InstallRoot -CodexExecutable $codex -OpenMonitor:$auto -Bidirectional:$both
+    & (Join-Path $PSScriptRoot 'install.ps1') -WorkspaceRoot $roots -InstallRoot $InstallRoot -CodexExecutable $codex -OpenMonitor:$auto -Bidirectional:$both -ConfigPath $path
+    if ($Desktop) {
+        & (Join-Path $PSScriptRoot "desktop-host\install-desktop.ps1") -InstallRoot $InstallRoot -Shortcut:(!$NoShortcut)
+        Write-Host "桌面 App：$(Join-Path $InstallRoot 'desktop\CodexBridges.exe')" -ForegroundColor Green
+    }
     Write-Host '安装完成。请在 Antigravity 打开新会话并发送以下指令。' -ForegroundColor Green
     Write-Host '/codex_bridges 只用 codex_recent 查询最近 5 条任务，不派新任务。'
     if ($both) { Write-Host '在 Codex 新会话中选择 $codex-bridges，使用 agy_recent 检查连接。' }

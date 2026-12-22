@@ -7,7 +7,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-pwsh.exe -NoLogo -NoProfile -File "%~dp0setup.ps1"
+pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup.ps1"
 set "rc=%errorlevel%"
 pause
 exit /b %rc%
