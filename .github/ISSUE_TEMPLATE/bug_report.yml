@@ -1,0 +1,28 @@
+name: Bug report / 问题报告
+description: 报告安装、桥接或监看中的异常
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Codex Bridges 版本或 commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Windows 版本与相关 CLI/Node.js/WebView2 版本
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现步骤、预期与实际结果
+      description: 请移除用户名、令牌、实际附件及私人聊天内容。安全漏洞请参阅 SECURITY.md，不要在公开 issue 中披露细节。
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志或截图（可选）

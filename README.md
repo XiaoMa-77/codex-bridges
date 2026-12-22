@@ -3,10 +3,13 @@
 # Codex Bridges
 
 [![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Version-v3.0.1-0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
+[![Latest Release](https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges?color=0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
 [![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Desktop WebView2](https://img.shields.io/badge/Desktop-WebView2-0078D6)](desktop-host/README.md)
+[![GitHub stars](https://img.shields.io/github/stars/XiaoMa-77/codex-bridges)](https://github.com/XiaoMa-77/codex-bridges/stargazers)
+[![Release downloads](https://img.shields.io/github/downloads/XiaoMa-77/codex-bridges/total)](https://github.com/XiaoMa-77/codex-bridges/releases)
 
 在 Windows 上按需连接 Antigravity 和 Codex。**从哪边发起，就由哪边指挥、跟进和验收**。两端共享选定任务的指令、项目文件、执行反馈与验收记录。
 
@@ -15,7 +18,7 @@
 | Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
 | Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
 
-**快速部署** · [下载 main 分支 ZIP](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip)，完整解压后双击 `Install.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、已登录的 Codex CLI 和 Antigravity。双向使用还需要已登录且支持流式输入的 `agy.exe`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
+**快速部署** · [下载最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest)，完整解压后双击 `Install.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、已登录的 Codex CLI 和 Antigravity。双向使用还需要已登录且支持流式输入的 `agy.exe`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
 
 桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
 
@@ -125,24 +128,9 @@
 
 ## 后端与接口
 
-```mermaid
-flowchart TD
-    U[用户消息] --> A[Antigravity]
-    U --> D[Codex]
-    D -->|选择 Codex Bridges| P[反向 MCP 代理]
-    P <--> G[Antigravity CLI 执行器]
-    G <--> S
-    P -->|返回成果| D
-    A -->|普通消息| I[独立处理]
-    A -->|选择 /codex_bridges| H[选择检查与 MCP 代理]
-    H <--> B[本机 Node.js 执行器]
-    B <--> S[(SQLite 任务记录)]
-    B <--> C[Codex App Server]
-    S -->|只读| V[浏览器实时监看]
-    H -->|返回待验收结果| R[Antigravity 独立核验]
-    R -->|退回修改| H
-    R -->|验收通过或遇到阻碍| F[向用户汇报]
-```
+![Codex Bridges 系统架构：双向任务派发、原生执行、任务档案和网页与桌面端统一监看](docs/images/architecture.png)
+
+[查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](monitor/LICENSE-lobe-icons.txt)。
 
 [技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行和验收记录。[协议定义](protocol.mjs)列出完整参数。
 
@@ -162,3 +150,9 @@ flowchart TD
 ### 监看动效
 
 支持跟随光标的卡片聚光、短暂拖尾、按钮点击光环；右上角星形按钮可关闭装饰效果，遵循系统减少动态效果设置。拖尾只在移动时绘制，固定池复用，不持续占用刷新循环。默认非系统 NTFS 盘安装与存储，详见[安装说明](docs/setup.md)。
+
+## 开源与社区
+
+本项目按 [MIT License](LICENSE) 开源。欢迎通过 [Issue](https://github.com/XiaoMa-77/codex-bridges/issues) 反馈问题或提出功能建议。
+
+[贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全政策](SECURITY.md) · [更新日志](CHANGELOG.md)。安全报告和截图请勿包含账号凭据或真实任务资料，桌面 App 不宣称经过商业代码签名。
