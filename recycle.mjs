@@ -8,10 +8,9 @@ import {join,relative,resolve,sep,isAbsolute} from 'node:path';
 import {idPattern} from './protocol.mjs';
 
 // Derive every deletion target from the database, never from a submitted path.
-function archivePaths(db,state,rounds){
+function archivePaths(db,state,rounds,projects=db.prepare('SELECT DISTINCT project FROM tasks').all()){
   const root=realpathSync.native(state);
   const base=join(root,'tasks');
-  const projects=db.prepare('SELECT DISTINCT project FROM tasks').all();
   const dirs=[];
   for(const {id} of rounds){
     if(!idPattern.test(id))throw Error('历史任务目录格式不受支持，无法安全清理。');
@@ -63,6 +62,7 @@ export function manageSession(db,state,row,{action,receipt,title},internal=false
         const linked=db.prepare('SELECT thread_id FROM conversations WHERE id=? AND project=?').get(id,row.project);
         if(linked&&idPattern.test(linked.thread_id)&&rounds.every(r=>r.worker===row.worker))
           recordNative(db,id,row.worker,linked.thread_id,'worker');
+        db.prepare('UPDATE schedules SET enabled=0 WHERE conversation=?').run(id);
         result.receipt=randomUUID();
         db.prepare(`INSERT INTO session_meta(id,deleted_at,receipt) VALUES(?,?,?)
           ON CONFLICT(id) DO UPDATE SET deleted_at=excluded.deleted_at,receipt=excluded.receipt`).run(id,Date.now(),result.receipt);
@@ -73,6 +73,7 @@ export function manageSession(db,state,row,{action,receipt,title},internal=false
           throw Error('其他会话仍在引用这段历史，请先保留来源会话。');
         dirs=archivePaths(db,state,rounds);
         if(internal==='check'){db.exec('COMMIT');return dirs;}
+        db.prepare('DELETE FROM schedules WHERE conversation=?').run(id);
         db.prepare('DELETE FROM native_sessions WHERE conversation=?').run(id);
         result.removed=rounds.map(r=>r.id);
         const ids='(SELECT id FROM tasks WHERE conversation_id=?)';
@@ -96,7 +97,12 @@ export function manageSession(db,state,row,{action,receipt,title},internal=false
 export async function previewPurge(db,state,row,receipt){
   if(removing.has(row.conversation_id))throw Error('正在处理原生会话，请稍候。');
   const dirs=manageSession(db,state,row,{action:'purge',receipt},'check');
+  return measure(dirs);
+}
+
+async function measure(dirs,categories){
   let bytes=0,files=0,scanned=0;
+  const roots=dirs.slice();
   try{
     while(dirs.length){
       const dir=dirs.pop();
@@ -104,11 +110,37 @@ export async function previewPurge(db,state,row,receipt){
         if(++scanned>10000)return {bytes,files,partial:true};
         const path=join(dir,name),stat=await lstat(path);
         if(stat.isDirectory())dirs.push(path);
-        else if(stat.isFile()){bytes+=stat.size;files++;}
+        else if(stat.isFile()){
+          bytes+=stat.size;files++;
+          if(categories){
+            const section=relative(roots[0],path).split(sep)[0];
+            const key=['inputs','outputs','shared','versions'].includes(section)?section:'other';
+            categories[key]=(categories[key]||0)+stat.size;
+          }
+        }
       }
     }
     return {bytes,files};
   }catch{return {bytes,files,partial:true};}
+}
+
+export async function storageReport(db,state,allowed){
+  const groups=new Map(),projects=db.prepare('SELECT DISTINCT project FROM tasks').all();
+  const rows=db.prepare(`SELECT t.id,t.conversation_id idRoom,t.project,m.title,m.deleted_at FROM tasks t
+    LEFT JOIN session_meta m ON m.id=t.conversation_id ORDER BY t.rowid DESC`).all();
+  for(const row of rows){
+    if(!allowed(row.project))continue;
+    if(!groups.has(row.idRoom))groups.set(row.idRoom,{id:row.id,project:row.project,title:row.title,
+      trash:!!row.deleted_at,bytes:0,files:0,categories:{},partial:false});
+    const group=groups.get(row.idRoom);
+    try{
+      const dirs=archivePaths(db,state,[row],projects);
+      const usage=await measure(dirs,group.categories);
+      group.bytes+=usage.bytes;group.files+=usage.files;
+      group.partial ||= !!usage.partial;
+    }catch{group.partial=true;}
+  }
+  return [...groups.values()].sort((a,b)=>b.bytes-a.bytes);
 }
 
 export function nativeTargets(db,conversation){

@@ -17,5 +17,6 @@ jobs:
         run: |
           node --check monitor/view.js
           node --check monitor/room.js
+          node --check monitor/research.js
       - name: Run offline test suite
         run: node --test

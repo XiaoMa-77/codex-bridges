@@ -14,7 +14,7 @@ const el = (tag, className, text) => {
 const clock = at => at ? new Date(at).toTimeString().slice(0,8) : '';
 const date = at => new Date(at).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'});
 const project = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
-const labels = {working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
+const labels = {branch:'讨论分支',working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
   failed:'执行失败',interrupted:'已中断',queued:'排队中',starting:'启动中'};
 const needsInput=r=>r.review==='awaiting_user' && (r.needsInput || r.proposal?.kind==='blocked');
 const status = r => r.reviewing?'复核中':needsInput(r)?'需要意见':labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
@@ -247,13 +247,15 @@ function showList(){
     else byThread.get(task.conversation).first=task.preview;
   }
   const counts={all:0,working:0,pending:0}, rows=[];
+  const waiting=[...byThread.values()].filter(t=>t.attention&&!t.room?.archived).length;
+  setText($('collection').querySelector('[value=attention]'),'等我处理 · '+waiting);
   for(const task of [...byThread.values()].sort((a,b)=>(b.room?.pinned||0)-(a.room?.pinned||0))){
     if(!Room.include(task,search))continue;
     const state=style(task);
     counts.all++;
     if(state==='working' || state==='pending')counts[state]++;
     if(filter!=='all' && state!==filter)continue;
-    rows.push({key:'thread:'+task.conversation,id:task.id,state,label:status(task),project:task.project,title:task.title,
+    rows.push({key:'thread:'+task.conversation,id:task.id,state,label:$('collection').value==='attention'?task.attention||status(task):status(task),project:task.project,title:task.title,
       mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
   }
   for(const button of $('filters').children)setText(button.firstElementChild,counts[button.dataset.filter]);
@@ -337,10 +339,15 @@ function chatRows(rounds){
     function add(key,who,label,text,at,raw=text){
       const continuation=who===worker && chain%3!==0;
       chain=who===worker?chain+1:0;
-      rows.push({key:round.id+':'+key,who,role:who==='我'?'human':who===worker?'worker':who===lead?'lead':'system',label,text,at,raw,continuation});
+      const position=Number(key.split(':')[1]);
+      const message=round.messages[position];
+      const point=message?(!/^(ask|reply):(?!all:)|^(inbox|undelivered)$/.test(message.kind)?message.seq:null):
+        ['assignment','result','proposal'].includes(key)&&round.review!=='branch'?key:null;
+      rows.push({key:round.id+':'+key,point,roundId:round.id,who,role:who==='我'?'human':who===worker?'worker':who===lead?'lead':'system',label,text,at,raw,continuation});
     }
     if(round.sourceTaskId)rows.push({key:round.id+':handoff',source:round.sourceTaskId,text:'已接续上下文 · 查看来源对话 ↗'});
-    if(round.parent)add('assignment','桥接','返工','沿用上一轮的项目、权限和验收条件。',round.created);
+    if(round.review==='branch')add('assignment','桥接','只读分支','以下是分支创建时保留的共享文字。当前项目文件仍为实时版本。\n\n'+round.assignment,round.created);
+    else if(round.parent)add('assignment','桥接','返工','沿用上一轮的项目、权限和验收条件。',round.created);
     else if(round.assignment?.startsWith('User joined the discussion. Respond to their message within the same scope and permissions:'))add('assignment','桥接','继续讨论','已在原会话开启新一轮。',round.created);
     else add('assignment',lead,round.summaryOnly?'派单摘要':'派单',
       (round.assignment||'未保存指令')+(round.summaryOnly && round.assignment?.length===160?'…':''),round.created,round.assignment||'未保存指令');
@@ -441,6 +448,7 @@ function renderRow(row,node,previous){
   setText(head.children[1],row.label);
   setText(head.querySelector('time'),clock(row.at));
   copyValues.set(head.lastChild,row.raw);
+  Lab.actions(head,row);
   if(previous?.text===row.text && JSON.stringify(previous?.files)===JSON.stringify(row.files)){expandEntry(node,!toggle.hidden && (folded.get(row.key)??true));return;}
   const scrollers=Array.from(body.querySelectorAll('pre,.tableBox'),box=>box.scrollLeft);
   body.hidden=!row.text;
@@ -633,6 +641,7 @@ function showDetails(round){
   badge.className=style(round);
   setText(badge,status(round));
   const worker=round.worker==='antigravity'?'Antigravity':'Codex';
+  $('steps').hidden=round.review==='branch';
   const steps=[['已派发任务',round.created],[round.started?worker+' 已启动':'启动 '+worker,round.started],
     [round.status==='completed'?'已返回结果':round.status==='running'?'执行任务':'执行结束',round.finished],
     [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):needsInput(round)?'等待补充意见':round.review==='awaiting_user'?'等待你的确认':'独立复核',round.reviewed]];
@@ -648,7 +657,7 @@ function showDetails(round){
   });
   const legacy=round.review==='pending' && !round.reviewDueAt && round.finished;
   $('requestReview').hidden=!legacy;
-  const hint=legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
+  const hint=round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
     ? (round.reviewing?'正在自动只读复核，完成后仍需你确认。':round.reviewDueAt<=Date.now()?'等待后台只读复核。':'若指挥方未跟进，预计 '+clock(round.reviewDueAt)+' 自动只读复核一次。')
     : needsInput(round)?'复核遇到阻碍，请查看反馈并补充意见。':hints[round.review];
   $('hint').hidden=!hint;
@@ -732,7 +741,7 @@ function showComposer(round){
   }
   Room.composer(round);
   const ready=round.review==='awaiting_user' && round.proposal?.kind==='ready';
-  $('composer').hidden=!['working','pending','awaiting_user','accept'].includes(round.review);
+  $('composer').hidden=!['branch','working','pending','awaiting_user','accept'].includes(round.review);
   const confirm=isApproval(round,input.value.trim());
   if(ready && seenReview===undefined)seenReview=round.proposal.id;
   const stale=ready && !canApprove(round);
@@ -742,7 +751,7 @@ function showComposer(round){
   $('approve').disabled=Room.hasFiles(round.id)||stale || posting || sending || !!input.value.trim();
   $('say').disabled=(confirm && stale) || posting || sending || (!input.value.trim()&&!Room.hasFiles(round.id));
   setText($('say').lastChild,confirm?'发送并验收':'发送');
-  setText($('discussionStatus'),Room.busy(round)?'只读讨论中':sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
+  setText($('discussionStatus'),/^[@＠]互审/.test(input.value)?'双方独立回答再互审 · 4 次只读调用':Room.busy(round)?'只读讨论中':sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
     round.proposal?.kind==='blocked'?'需要你的意见':round.status==='running'?'讨论中':'已返回结果');
 }
 $('seeReview').onclick=()=>{
@@ -789,7 +798,7 @@ async function submitDiscussion(confirm){
   let text=input.value.trim();
   if(Room.hasFiles(round.id)){
     if(confirm)return;
-    if(!text||/^@(全部|Codex|Antigravity)$/i.test(text))text=(text+' 请检查所附资料并说明依据。').trim();
+    if(!text||/^[@＠](全部|互审|Codex|Antigravity)$/i.test(text))text=(text+' 请检查所附资料并说明依据。').trim();
   }
   if(editing!==round.id || (!text && !confirm) || round.messages.some(m=>m.kind==='inbox'))return;
   if(isApproval(round,text))confirm=true;

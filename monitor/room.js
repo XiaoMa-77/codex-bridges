@@ -2,7 +2,7 @@
 
 const Room=(()=>{
   const staged=new Map(), notices=new Map();
-  const names={codex:'Codex',antigravity:'Antigravity',all:'全部'};
+  const names={codex:'Codex',antigravity:'Antigravity',all:'全部','互审':'互审'};
   const modes={fast:'快速执行',plan:'先讨论后执行',independent:'双方独立分析',strict:'严格监督',discuss:'纯讨论'};
   const gates={authorize:'授权只读分析',planning:'正在讨论方案',plan:'方案排队中',approve:'确认方案并执行',review:'允许复核',retry:'重新分析',released:'等待执行'};
   const current=()=>data?.rounds?.at(-1);
@@ -16,6 +16,7 @@ const Room=(()=>{
       case 'all':return true;
       case 'archived':return t.room?.archived;
       case 'star':return t.room?.starred;
+      case 'attention':return !!t.attention&&!t.room?.archived;
       case 'queue':return t.status==='running';
       default:return !t.room?.archived;
     }
@@ -80,7 +81,7 @@ const Room=(()=>{
   }
   function composer(r){
     const list=staged.get(r.id)||[];
-    const match=input.value.match(/^[@＠](Codex|Antigravity|全部|所有人|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
+    const match=input.value.match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
     const who=match?.[1].toLowerCase();
     $('recipient').value=match?'@'+(names[who]||'全部')+' ':'';
     $('recipient').options[0].textContent=names[r.worker]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
@@ -314,12 +315,12 @@ const Room=(()=>{
       }
     }
     const selected=()=>Array.from(choices.querySelectorAll('input:checked'),box=>box.value);
-    setText($('sessionInfo'),rename?'最多 80 个字符，留空恢复项目名称。':purge?
+    setText($('sessionInfo'),rename?'最多 80 个字符，留空恢复自动命名。':purge?
       '请核对下方范围并输入“删除”。操作不可撤销，项目源文件和独立备份不受影响。':
       '整条会话将从列表和最近任务中移除，停止自动复核。项目文件不会被删除，两端原生对话都会保留。之后可在回收站恢复，或选择同步删除范围。');
     field.hidden=action==='trash';
     field.value=rename?t.title||'':'';
-    field.placeholder=rename?project(t.project):'删除';
+    field.placeholder=rename?'留空恢复自动命名':'删除';
     setText($('sessionError'),'');
     submit.classList.toggle('danger',!rename);
     setText(submit,rename?'保存':purge?'仅删除桥接记录':'移到回收站');
@@ -411,7 +412,12 @@ const Room=(()=>{
     };
     $('openBin').onclick=showBin;
     $('undoDelete').onclick=()=>recover(undoTarget);
-    $('collection').onchange=()=>showList();
+    $('collection').onchange=()=>{
+      if($('collection').value==='attention'){
+        $('search').value='';filter='all';choose($('filters').firstElementChild);
+      }
+      showList();
+    };
     $('versionsBtn').onclick=openVersions;
     $('roomBtn').onclick=()=>{
       const r=current();
@@ -438,7 +444,7 @@ const Room=(()=>{
     $('gate').onclick=()=>configure('gate',current().gate);
     $('hold').onclick=()=>configure('paused',!room().paused);
     $('recipient').onchange=()=>{
-      input.value=$('recipient').value+input.value.replace(/^[@＠](Codex|Antigravity|全部|所有人|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i,'');
+      input.value=$('recipient').value+input.value.replace(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i,'');
       input.dispatchEvent(new Event('input'));input.focus();
     };
     $('attachFile').onclick=()=>$('pick').click();
@@ -463,5 +469,5 @@ const Room=(()=>{
     $('pdf').onclick=()=>{$('printLog').textContent=transcript();$('controls').close();window.print();};
     window.addEventListener('beforeprint',()=>{if(current())$('printLog').textContent=transcript();});
   });
-  return {manage,binCount,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
+  return {post,manage,binCount,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
 })();

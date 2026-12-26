@@ -4,7 +4,9 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync,unlinkSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {openStore,propose,reserveTask,participate,guardDispatch} from '../store.mjs';
+import {researchAction,scheduleDue} from '../research.mjs';
+import {manageSession,storageReport} from '../recycle.mjs';
+import {openStore,projectContext,propose,reserveTask,participate,guardDispatch} from '../store.mjs';
 import {capture,saveVersions,restoreVersion,versionInfo} from '../versions.mjs';
 import {configure,route,stageFiles,queueConsult,consultNext} from '../forum.mjs';
 import {history} from '../shared.mjs';
@@ -139,4 +141,111 @@ test('budget and repeated output block automatic dispatch until the human resume
   }
   assert.throws(()=>guardDispatch(db,id),/三轮/);
   assert.equal(db.prepare('SELECT paused FROM rooms').get().paused,1);
+});
+
+test('project memory is opt-in and revision checked, templates stay project scoped',async t=>{
+  const {db,row,project,state}=fixture(t);
+  const go=(op,opts)=>researchAction(db,row(),{op,...opts});
+  assert.equal(projectContext(db,project),'');
+  const {revision}=go('notes',{body:'study A'});
+  assert.throws(()=>go('notes',{body:'stale'}),/更新/);
+  go('template',{name:'replicate',body:'@互审 reproducibility'});
+  assert.equal(go('open').templates.length,1);
+  assert.throws(()=>go('template',{name:'replicate',body:'overwrite'}),/已存在/);
+  assert.equal(projectContext(db,project+'2'),'');
+  assert.equal(researchAction(db,{...row(),project_key:'other'},{op:'open'}).templates.length,0);
+  queueConsult(db,row(),randomUUID(),'codex','methods?');
+  let context;
+  await consultNext(db,{state},()=>true,async o=>{context=o.prompt;return 'report';});
+  assert.match(context,/study A/);
+  go('notes',{revision,body:''});
+  assert.equal(projectContext(db,project),'');
+  go('template',{name:'replicate',remove:true});
+  assert.equal(go('open').templates.length,0);
+});
+
+test('forked history cuts at the chosen point, excluding private exchanges and future turns even on handoff',t=>{
+  const {db,row,id,project}=fixture(t);
+  const add=(kind,body,at)=>db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,kind,body,at).lastInsertRowid;
+  const privateId=add('reply:codex:codex','PRIVATE',1);
+  const point=add('progress','VISIBLE',2);
+  add('steer','FUTURE',2);
+  db.prepare("UPDATE tasks SET status='completed',finished=3,result='RESULT'").run();
+  const branch=point=>researchAction(db,row(),{op:'branch',point});
+  assert.throws(()=>branch(privateId),/共享/);
+  const {taskId}=branch(point);
+  const child=db.prepare('SELECT * FROM tasks WHERE id=?').get(taskId);
+  assert.equal(child.mode,'read-only');
+  assert.equal(route(child,'try another model').discuss,true);
+  add('user','LATER',4);
+  const log=history(db,child,0,true);
+  assert.match(log,/VISIBLE/);
+  assert.doesNotMatch(log,/PRIVATE|FUTURE|RESULT|LATER/);
+  assert.equal(snapshot(db,[project],taskId).rounds.length,1);
+  assert.equal(row().decision,null);
+});
+
+test('ad hoc cross-review uses four read-only calls, preserves separation and leaves acceptance to the human',async t=>{
+  const {db,row,state,project}=fixture(t);
+  db.exec("UPDATE tasks SET status='completed',finished=1");
+  const {recipient,question,cross}=route(row(),'@互审核对统计方法');
+  assert.equal(cross,true);
+  queueConsult(db,row(),randomUUID(),recipient,question,false,cross);
+  const calls=[];
+  await consultNext(db,{state},()=>true,async o=>{calls.push(o);return 'independent-'+o.assistant;});
+  assert.equal(calls.length,4);
+  assert.ok(calls.every(c=>c.mode==='read-only'));
+  for(const c of calls.slice(0,2))assert.doesNotMatch(c.prompt,/independent-/);
+  for(const c of calls.slice(2))assert.match(c.prompt,/independent-.*independent-/);
+  assert.equal(row().decision,null);
+  assert.equal(snapshot(db,[project]).tasks[0].attention,'互审待裁决');
+});
+
+test('schedules persist, coalesce overdue runs and respect scope, pause, budgets, deletion and cancellation',async t=>{
+  const {db,row,state,project}=fixture(t);
+  db.exec("UPDATE tasks SET status='completed',finished=1");
+  const now=Date.now(),due=now+60000,later=now+15*86400000;
+  const plan={op:'schedule',recipient:'all',body:'check',due,frequency:'weekly'};
+  researchAction(db,row(),plan,now);
+  assert.throws(()=>researchAction(db,row(),plan,now),/已存在/);
+  assert.throws(()=>researchAction(db,row(),{...plan,frequency:'minute'},now),/请选择/);
+  const count=()=>db.prepare('SELECT count(*) n FROM consultations').get().n;
+  scheduleDue(db,()=>true,now);
+  scheduleDue(db,()=>false,later);
+  configure(db,row(),{field:'paused',value:true});
+  scheduleDue(db,()=>true,later);
+  configure(db,row(),{field:'paused',value:false});
+  configure(db,row(),{field:'rounds',value:1});
+  scheduleDue(db,()=>true,later);
+  assert.equal(count(),0);
+  configure(db,row(),{field:'rounds',value:0});
+  const second=openStore(state);
+  try{scheduleDue(second,p=>p===project,later);}finally{second.close();}
+  scheduleDue(db,()=>true,later);
+  assert.equal(count(),1);
+  const read=()=>researchAction(db,row(),{op:'open'}).schedules;
+  assert.ok(read()[0].due>later);
+  await consultNext(db,{state},()=>true,async()=> 'report');
+  assert.equal(read()[0].stage,'done');
+  researchAction(db,row(),{op:'cancelSchedule',id:read()[0].id});
+  assert.equal(read().length,0);
+  researchAction(db,row(),{...plan,frequency:'once'},now);
+  scheduleDue(db,()=>true,later);
+  assert.equal(read()[0].enabled,0);
+  await consultNext(db,{state},()=>true,async()=> 'report');
+  researchAction(db,row(),{...plan,due:due+100},now);
+  const {receipt}=manageSession(db,state,row(),{action:'trash'});
+  manageSession(db,state,row(),{action:'recover',receipt});
+  assert.ok(read().every(s=>s.enabled===0));
+});
+
+test('storage report excludes unauthorized roots and counts copies only',async t=>{
+  const {db,state,id,project}=fixture(t);
+  const dir=join(state,'tasks',id,'versions');
+  mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'sample'),'data');
+  writeFileSync(join(project,'source'),'untouched');
+  assert.deepEqual(await storageReport(db,state,()=>false),[]);
+  const [usage]=await storageReport(db,state,p=>p===project);
+  assert.equal(usage.bytes,4);
+  assert.deepEqual(usage.categories,{versions:4});
 });

@@ -3,7 +3,7 @@ import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,sep} from 'node:path';
 import {AppServer} from './app-server.mjs';
 import {agyTurn} from './antigravity.mjs';
-import {alive,checkReview,recordNative} from './store.mjs';
+import {alive,checkReview,recordNative,projectContext} from './store.mjs';
 import {history} from './shared.mjs';
 import {checkText} from './protocol.mjs';
 
@@ -116,7 +116,7 @@ async function evaluateReview(db,row,options,review){
   try{checkReview(db,row);}catch(error){return blocked(error.message);}
   let result;
   try{
-    const text=await review({...options,prompt});
+    const text=await review({...options,prompt:prompt+projectContext(db,row.project_key)});
     result=JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''));
     if(!['ready','blocked'].includes(result.decision))throw Error('Invalid decision.');
     result.evidence=checkText(result.evidence,'evidence',4000);

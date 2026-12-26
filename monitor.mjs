@@ -11,12 +11,13 @@ import {configure,route,stageFiles,consultNext,queueConsult,uploadDir} from './f
 import {versionInfo,restoreVersion,fingerprint} from './versions.mjs';
 import { reviewDue, reviewDelay, runReviewer } from './supervision.mjs';
 import { idPattern } from './protocol.mjs';
-import {manageSession,nativeTargets,previewPurge,purgeSession} from './recycle.mjs';
+import {topic,attention,researchAction,scheduleDue} from './research.mjs';
+import {storageReport,manageSession,nativeTargets,previewPurge,purgeSession} from './recycle.mjs';
 import { deleted, cleanExpired, openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
 
 const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','research.js','research.css','../research.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -36,8 +37,11 @@ export function snapshot(db, roots, requested, search='') {
   const match=search&&db.prepare(`SELECT 1 FROM tasks t WHERE t.conversation_id=? AND (
     instr(lower(printf('%s %s %s %s %s %s %s %s',project,preview,assignment,result,criteria,proposal,evidence,feedback)),?) OR
     EXISTS(SELECT 1 FROM messages WHERE task_id=t.id AND instr(lower(body),?))) LIMIT 1`);
-  const hits=new Map();
-  const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision,proposal,reviewer_pid,gate,worker,error FROM tasks ORDER BY created DESC,rowid DESC');
+  const hits=new Map(),titles=new Map();
+  const lastConsult=db.prepare(`SELECT c.stage consult,c.planning=2 AS cross,EXISTS(
+    SELECT 1 FROM messages WHERE task_id=c.task AND kind IN ('user','confirmed') AND at>=c.created
+    ) AS resolved FROM consultations c WHERE c.task=? ORDER BY c.rowid DESC LIMIT 1`);
+  const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision,proposal,reviewer_pid,supervised_at,gate,worker,error FROM tasks ORDER BY created DESC,rowid DESC');
   for (const row of query.iterate()) {
     if (!visible.has(row.project))visible.set(row.project,roots.some(root=>inside(root,row.project)));
     if (!visible.get(row.project)) continue;
@@ -50,10 +54,13 @@ export function snapshot(db, roots, requested, search='') {
       continue;
     }
     if(match&&!hits.has(row.conversation_id))hits.set(row.conversation_id,!!(info?.title?.toLowerCase().includes(search)||match.get(row.conversation_id,search,search)));
-    tasks.push({id:row.id,title:info?.title,room:getRoom.get(row.conversation_id),gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
+    titles.set(row.conversation_id,info?.title||topic(row.preview,row.project));
+    const room=getRoom.get(row.conversation_id);
+    tasks.push({id:row.id,attention:attention({...row,...lastConsult.get(row.id),paused:room?.paused}),room,gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
       status:row.status, review:reviewState(row), needsInput:JSON.parse(row.proposal||'null')?.kind==='blocked',
       reviewing:!!row.reviewer_pid && !row.proposal && !row.decision, created:row.created ?? row.updated});
   }
+  for(const task of tasks)task.title=titles.get(task.conversation);
   const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running'&&!t.room?.archived) ?? tasks.find(t=>!t.room?.archived) ?? tasks[0];
   const hidden=trash.size?{trash:[...trash.values()].sort((a,b)=>b.at-a.at)}:{};
   if (!selected) return { tasks, rounds:[],...hidden };
@@ -106,6 +113,7 @@ async function forwardDiscussion({state,roots,codex},row,inboxId) {
 
 export async function serveMonitor(config, {deliver=forwardDiscussion,review=runReviewer,supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
+    ['/research.js',['research.js','text/javascript']],['/research.css',['research.css','text/css']],
     ['/room.css',['room.css','text/css']],['/room.js',['room.js','text/javascript']],
     ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],
     ['/view.js', ['view.js','text/javascript']], ['/codex.svg', ['codex.svg','image/svg+xml']],
@@ -132,7 +140,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
       if (req.headers.authorization!=='Bearer '+token) return reply(401,'{}');
       const url = new URL(req.url,origin);
       const download=url.pathname.match(/^\/files\/([a-f0-9-]+)\/(inputs|outputs|shared|before|after)\/(\d+)$/);
-      if (!post && url.pathname!=='/api' && !download) return reply(404,'{}');
+      if (!post && url.pathname!=='/api' && url.pathname!=='/storage' && !download) return reply(404,'{}');
       lastSeen=Date.now();
       const settings=config();
       const { state, roots }=settings;
@@ -140,6 +148,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
       if (!existsSync(path)) return reply(post?404:200,'{"tasks":[],"rounds":[]}');
       if(!db) {db=openStore(state);recoverDeliveries(db);}
       cleanExpired(db);
+      if(!post&&url.pathname==='/storage')return reply(200,JSON.stringify(await storageReport(db,state,p=>roots.some(root=>inside(root,p)))));
       if(post){
         if(req.headers.origin!==origin || req.headers['content-type']!=='application/json')return reply(403,'{}');
         let raw='';
@@ -160,6 +169,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
           if(['rename','trash','recover'].includes(input.action))
             return reply(200,JSON.stringify(manageSession(db,state,row,input)));
           if(deleted(db,row.conversation_id))return reply(404,'{}');
+          if(input.action==='research')return reply(200,JSON.stringify(researchAction(db,row,input)));
           if(input.action==='configure'){configure(db,row,input);return replyTask();}
           if(input.action==='version'){
             const {file}=versionInfo(state,row,input.index,input.side);
@@ -173,10 +183,10 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
               configure(db,row,{field:'paused',value:text==='暂停'});return replyTask();
             }
             if(getPaused(db,row))throw Error('协作已暂停，发送“继续”可恢复。');
-            const {recipient,question,discuss}=route(row,text);
+            const {recipient,question,discuss,cross}=route(row,text);
             if(input.files)await stageFiles(db,state,row,input.messageId,input.files);
             if(discuss){
-              queueConsult(db,row,input.messageId,recipient,question);
+              queueConsult(db,row,input.messageId,recipient,question,false,cross);
               void pump();
               return replyTask();
             }
@@ -255,6 +265,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
       const current=config(),allowed=p=>current.roots.some(root=>inside(root,p));
       if(Date.now()-lastScan>5000){
         lastScan=Date.now();
+        if(supervise)scheduleDue(db,allowed,lastScan);
         for(const row of db.prepare("SELECT * FROM tasks WHERE decision IS NULL AND status='completed' AND proposal IS NOT NULL AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)").all()){
           if(!allowed(row.project)||JSON.parse(row.proposal).kind!=='ready')continue;
           try{verifyFiles(db,row);}catch(error){

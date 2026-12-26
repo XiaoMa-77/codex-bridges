@@ -1,0 +1,26 @@
+#lab {width:min(700px,94vw);overscroll-behavior:contain}
+#labPath,#labBody {overflow-wrap:anywhere}
+#labNav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 20px}
+#labNav button {padding:9px 2px}
+#labBody p {white-space:pre-wrap}
+#labStatus {color:var(--accent);margin-bottom:0}
+.labCard {padding:15px 16px;margin:10px 0;background:var(--well);border:1px solid var(--edge);border-radius:13px;min-width:0}
+.labCard strong {font-size:14px;color:var(--ink)}
+.labCard p {max-height:240px;overflow:auto}
+.labCard button+button {margin-left:8px}
+.labCols {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
+.labCols .labCard {margin:0}
+.labField {display:grid;gap:7px;margin:16px 0;font-size:13px;font-weight:600}
+.labField textarea {font:inherit;font-weight:400;line-height:1.65;resize:vertical;padding:12px;color:var(--ink);background:var(--well);border:1px solid var(--edge);border-radius:10px;min-height:138px;width:100%}
+#lab button.primary {background:var(--accent);color:var(--panel);border-color:transparent}
+.msgTools {display:inline-flex;gap:7px}
+.msgTools button {font-size:11px;color:var(--muted);padding:4px 0}
+.msgTools button:hover,.msgTools button:focus-visible {color:var(--accent);text-decoration:underline}
+.who {flex-wrap:wrap}
+#recipient {max-width:124px}
+#labBtn {color:var(--accent)}
+@media(max-width:540px){
+ #labNav {grid-template-columns:1fr 1fr}
+ #labNav button {min-height:36px}
+ .msgTools button {padding:6px 2px}
+}

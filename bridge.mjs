@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openStore, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
+import { openStore, projectContext, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
@@ -492,7 +492,7 @@ function drainQueue() {
     AND (gate IS NULL OR gate='released') AND NOT EXISTS(SELECT 1 FROM rooms WHERE id=t.conversation_id AND paused=1)`).get(key));
   if(!next)return;
   let [id,{job,prompt,existing}]=next;
-  prompt+=discussionReference(id);
+  prompt+=discussionReference(id)+projectContext(db,job.key);
   queued.delete(id);
   active.set(id, job);
   try {
@@ -545,7 +545,7 @@ async function recent(args) {
   const rows = db.prepare(`SELECT id, proposal, reviewer_pid, worker, workflow, gate, tokens, source_id, conversation_id, project, mode, status, phase, updated, created, preview,
       request_id, decision, parent_id, model FROM tasks
     WHERE conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)
-      AND (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
+      AND decision IS NOT 'branch' AND (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
       AND (?=0 OR status='running' OR (status='completed' AND decision IS NULL AND
           NOT EXISTS (SELECT 1 FROM tasks later WHERE later.conversation_id=tasks.conversation_id AND later.rowid>tasks.rowid)))
     ORDER BY (status='running') DESC, COALESCE(created, updated) DESC, rowid DESC`)

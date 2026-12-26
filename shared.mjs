@@ -75,7 +75,7 @@ function taskChain(db,row){
     SELECT ? UNION SELECT prior.id FROM chain
     JOIN tasks current ON current.id=chain.id
     JOIN tasks prior ON prior.project=current.project AND prior.rowid<current.rowid
-      AND (prior.id=current.source_id OR prior.rowid=(SELECT max(rowid) FROM tasks
+      AND ((current.decision IS NOT 'branch' AND prior.id=current.source_id) OR prior.rowid=(SELECT max(rowid) FROM tasks
         WHERE conversation_id=current.conversation_id AND rowid<current.rowid))
   ) SELECT tasks.* FROM tasks JOIN chain USING(id) ORDER BY tasks.rowid`).all(row.id);
 }
