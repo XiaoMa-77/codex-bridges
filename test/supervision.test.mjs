@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openStore,reserveTask,propose,participate} from '../store.mjs';
 import {reviewDue} from '../supervision.mjs';
 
 function fixture(t,worker='codex'){
-  const dir=mkdtempSync(join(tmpdir(),'supervise-'));
+  const dir=realpathSync.native(mkdtempSync(join(tmpdir(),'supervise-')));
   const db=openStore(dir);
   t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true,maxRetries:3});});
   const job={id:'a',project:dir,key:dir,conversation:'a',mode:'workspace-write',owner:'test',criteria:'verify',worker,requestId:null,requestHash:null};
