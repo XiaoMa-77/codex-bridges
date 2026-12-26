@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,readFileSync,readdirSync,statSync,lstatSync,realpathSync,writeFileSync,mkdirSync,renameSync,unlinkSync} from 'node:fs';
 import {join,dirname,resolve,relative,sep,isAbsolute} from 'node:path';
-import {folder,digest} from './archive.mjs';
+import {folder,digest,trackedFiles,fileKey} from './archive.mjs';
 
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const skip=/^(?:\.|node_modules$|__pycache__$|dist$|build$|target$|coverage$|vendor$|id_rsa|id_ed25519|credentials\b|secrets?\b)|\.(?:pem|key|pfx|sqlite(?:-.*)?|db|log)$/i;
@@ -86,6 +86,10 @@ export function restoreVersion(db,state,row,{index,side,current}){
       throw Error('项目正在执行任务，暂不能恢复');
     const {file,path}=versionInfo(state,row,index,side);
     const dest=target(row.project,file.path);
+    // A project can host several independent studies. Invalidate only reviews
+    // that used this file, including evidence inherited from earlier rounds.
+    const pending=db.prepare("SELECT id,conversation_id FROM tasks WHERE project_key=? AND decision IS NULL AND proposal IS NOT NULL").all(row.project_key);
+    const affected=pending.filter(t=>t.conversation_id===row.conversation_id||trackedFiles(db,t).has(fileKey(file.path)));
     if(fingerprint(row.project,file.path)!==current||current===file[side])throw Error('文件已变化或已经是此版本，请重新查看');
     if(current){
       if(statSync(dest).size>limit)throw Error('当前文件超过备份上限');
@@ -103,7 +107,8 @@ export function restoreVersion(db,state,row,{index,side,current}){
       }finally{if(existsSync(temp))unlinkSync(temp);}
     }else unlinkSync(dest);
     db.prepare("INSERT INTO messages VALUES (?,'restore',?,?)").run(row.id,'已恢复'+(side==='before'?'执行前':'执行后')+'版本 · '+file.path,Date.now());
-    db.prepare("UPDATE tasks SET proposal=NULL,supervised_at=NULL,reviewer_pid=NULL WHERE project_key=? AND decision IS NULL AND proposal IS NOT NULL").run(row.project_key);
+    const invalidate=db.prepare('UPDATE tasks SET proposal=NULL,supervised_at=NULL,reviewer_pid=NULL WHERE id=?');
+    for(const task of affected)invalidate.run(task.id);
     db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}
 }

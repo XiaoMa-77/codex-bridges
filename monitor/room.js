@@ -79,9 +79,14 @@ const Room=(()=>{
     staged.set(editing,list);
     showComposer(current());
   }
+  function addressing(){
+    const prefix=input.value.match(/^\s*(?:>[^\n]*(?:\n|$)\s*)*/)[0];
+    const match=input.value.slice(prefix.length).match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
+    return {prefix,match};
+  }
   function composer(r){
     const list=staged.get(r.id)||[];
-    const match=input.value.match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
+    const {match}=addressing();
     const who=match?.[1].toLowerCase();
     $('recipient').value=match?'@'+(names[who]||'全部')+' ':'';
     $('recipient').options[0].textContent=names[r.worker]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
@@ -444,7 +449,8 @@ const Room=(()=>{
     $('gate').onclick=()=>configure('gate',current().gate);
     $('hold').onclick=()=>configure('paused',!room().paused);
     $('recipient').onchange=()=>{
-      input.value=$('recipient').value+input.value.replace(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i,'');
+      const {prefix,match}=addressing();
+      input.value=prefix+$('recipient').value+input.value.slice(prefix.length+(match?.[0].length||0));
       input.dispatchEvent(new Event('input'));input.focus();
     };
     $('attachFile').onclick=()=>$('pick').click();

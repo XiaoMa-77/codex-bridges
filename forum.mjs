@@ -47,13 +47,18 @@ export async function material(db,state,task,id){
 }
 
 export function route(row,text){
-  const match=text.match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
-  if(!match&&/^[@＠]/.test(text))throw Error('无法识别收件人，请选择 @Codex、@Antigravity 或 @全部。');
+  // A quoted assistant message is reference material, not a routing instruction.
+  const unquote=s=>s.replace(/^(?:>[^\n]*(?:\n|$)\s*)+/,'');
+  const trimmed=text.trim(),reply=unquote(trimmed);
+  const match=reply.match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
+  if(!match&&/^[@＠]/.test(reply))throw Error('无法识别收件人，请选择 @Codex、@Antigravity 或 @全部。');
   const who=match?.[1].toLowerCase();
   const recipient=who?(people.includes(who)?who:'all'):row.worker;
-  const question=text.slice(match?.[0].length||0).trim();
-  if(!question)throw Error('请在 @ 对象后填写问题');
-  const discuss=recipient!==row.worker||row.workflow==='discuss'||!!row.gate||/^(?:只读讨论|讨论[:： ]|先别|先不要|只讨论|仅讨论|不要写|先不写|说说思路)/.test(question);
+  const answer=reply.slice(match?.[0].length||0).trim();
+  const request=unquote(answer);
+  const question=trimmed.slice(0,trimmed.length-reply.length)+answer;
+  if(!request)throw Error('请在 @ 对象后填写问题');
+  const discuss=recipient!==row.worker||row.workflow==='discuss'||!!row.gate||/^(?:只读讨论|讨论[:： ]|先别|先不要|只讨论|仅讨论|不要写|先不写|说说思路)/.test(request);
   return {recipient,question,discuss,...(who==='互审'?{cross:true}:{})};
 }
 

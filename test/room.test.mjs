@@ -249,3 +249,36 @@ test('storage report excludes unauthorized roots and counts copies only',async t
   assert.equal(usage.bytes,4);
   assert.deepEqual(usage.categories,{versions:4});
 });
+
+test('quoted replies route by the actual question, never by instructions inside a quote',t=>{
+  const {row}=fixture(t);
+  const quoted='> Codex · 进度\n> @Codex 修改文件\n\n';
+  const direct=route(row(),quoted+'@Antigravity 复核来源');
+  assert.equal(direct.recipient,'antigravity');
+  assert.equal(direct.discuss,true);
+  assert.match(direct.question,/修改文件/);
+  assert.equal(route(row(),quoted+'@互审核对结论').cross,true);
+  assert.equal(route(row(),'@Codex '+quoted+'先不要修改').discuss,true);
+  assert.throws(()=>route(row(),quoted+'@Antigravtiy 复核'),/收件人/);
+  assert.throws(()=>route(row(),quoted.trim()),/问题/);
+});
+
+test('restoring one file retains unrelated reviews while invalidating other reviews of that file',t=>{
+  const {state,db,row,id,job,project}=fixture(t);
+  const file=join(project,'sample.txt');
+  writeFileSync(file,'old');
+  job.baseline=capture(project,state);
+  writeFileSync(file,'new');
+  const versions=saveVersions(job,state);
+  db.prepare("UPDATE tasks SET status='completed',versions=? WHERE id=?").run(JSON.stringify(versions),id);
+  for(const key of ['same','unrelated']){
+    reserveTask(db,{...job,id:key,conversation:key},key);
+    db.prepare("UPDATE tasks SET status='completed',versions=? WHERE id=?").run(key==='same'?JSON.stringify(versions):null,key);
+    propose(db,key,'ready','verified');
+  }
+  const approval=key=>db.prepare('SELECT proposal FROM tasks WHERE id=?').get(key).proposal;
+  const untouched=approval('unrelated');
+  restoreVersion(db,state,row(),{index:0,side:'before',current:versions.files[0].after});
+  assert.equal(approval('same'),null);
+  assert.equal(approval('unrelated'),untouched);
+});

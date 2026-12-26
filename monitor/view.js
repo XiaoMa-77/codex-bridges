@@ -751,7 +751,7 @@ function showComposer(round){
   $('approve').disabled=Room.hasFiles(round.id)||stale || posting || sending || !!input.value.trim();
   $('say').disabled=(confirm && stale) || posting || sending || (!input.value.trim()&&!Room.hasFiles(round.id));
   setText($('say').lastChild,confirm?'发送并验收':'发送');
-  setText($('discussionStatus'),/^[@＠]互审/.test(input.value)?'双方独立回答再互审 · 4 次只读调用':Room.busy(round)?'只读讨论中':sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
+  setText($('discussionStatus'),$('recipient').value==='@互审 '?'双方独立回答再互审 · 4 次只读调用':Room.busy(round)?'只读讨论中':sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
     round.proposal?.kind==='blocked'?'需要你的意见':round.status==='running'?'讨论中':'已返回结果');
 }
 $('seeReview').onclick=()=>{

@@ -111,12 +111,13 @@ async function evaluateReview(db,row,options,review){
     return blocked('上下文过长或结果不完整，已跳过自动复核。请回到原会话核对完整材料。');
 
   // A task can start and finish while the CLI runs. Even an idle project may have changed.
-  const latest=db.prepare('SELECT max(rowid) AS n FROM tasks WHERE project_key=?');
+  const latest=db.prepare("SELECT max(rowid) AS n FROM tasks WHERE project_key=? AND decision IS NOT 'branch'");
   const generation=latest.get(row.project_key).n;
+  const notes=projectContext(db,row.project_key);
   try{checkReview(db,row);}catch(error){return blocked(error.message);}
   let result;
   try{
-    const text=await review({...options,prompt:prompt+projectContext(db,row.project_key)});
+    const text=await review({...options,prompt:prompt+notes});
     result=JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''));
     if(!['ready','blocked'].includes(result.decision))throw Error('Invalid decision.');
     result.evidence=checkText(result.evidence,'evidence',4000);
@@ -126,5 +127,9 @@ async function evaluateReview(db,row,options,review){
   if(generation!==latest.get(row.project_key).n)
     return blocked('复核期间项目启动了新任务，请重新核对交付内容。');
   try{checkReview(db,row);}catch(error){return blocked(error.message);}
+  // A whole discussion can finish while the CLI is running. Recheck the
+  // actual shared evidence, without invalidating a review for private chats.
+  if(notes!==projectContext(db,row.project_key)||prompt!==reviewPrompt(db,row))
+    return blocked('复核期间项目记忆或共同讨论已更新，请结合最新材料重新复核。');
   return {kind:result.decision,evidence:result.evidence};
 }

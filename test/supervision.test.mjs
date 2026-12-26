@@ -180,3 +180,16 @@ test('a later delivery replaces the prior version without discarding earlier att
   participate(db,'b',{action:'confirm',proposalId});
   assert.equal(db.prepare("SELECT decision FROM tasks WHERE id='b'").get().decision,'accept');
 });
+
+for(const change of ['notes','discussion']){
+  test('late automatic review cannot ignore new '+change,async t=>{
+    const {db,row,run,job}=fixture(t);
+    await run(async()=>{
+      if(change==='notes')db.prepare("INSERT INTO project_notes VALUES(?, 'new evidence', '2')").run(job.key);
+      else db.prepare("INSERT INTO messages VALUES(?,'reply:all:codex','evidence is wrong',?)").run(job.id,Date.now());
+      return JSON.stringify({decision:'ready',evidence:'stale'});
+    });
+    assert.equal(JSON.parse(row().proposal).kind,'blocked');
+    assert.equal(row().decision,null);
+  });
+}

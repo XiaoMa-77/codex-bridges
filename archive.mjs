@@ -71,3 +71,28 @@ export function archiveOutputs(job,result,files) {
     save(job.folder,'outputs.json',JSON.stringify(files,null,2));
   }catch{ for(const file of files) file.archived??=false; }
 }
+
+export function taskChain(db,row){
+  return db.prepare(`WITH RECURSIVE chain(id) AS (
+    SELECT ? UNION SELECT prior.id FROM chain
+    JOIN tasks current ON current.id=chain.id
+    JOIN tasks prior ON prior.project=current.project AND prior.rowid<current.rowid
+      AND ((current.decision IS NOT 'branch' AND prior.id=current.source_id) OR prior.rowid=(SELECT max(rowid) FROM tasks
+        WHERE conversation_id=current.conversation_id AND rowid<current.rowid))
+  ) SELECT tasks.* FROM tasks JOIN chain USING(id) ORDER BY tasks.rowid`).all(row.id);
+}
+
+export const fileKey=path=>process.platform==='win32'?path.toLowerCase().replaceAll('/','\\'):path;
+export function trackedFiles(db,row){
+  const latest=new Map();
+  for(const round of taskChain(db,row)){
+    for(const section of ['attachments','outputs','versions']){
+      const files=section==='versions'?JSON.parse(round.versions||'null')?.files||[]:JSON.parse(round[section]||'[]');
+      for(const file of files){
+        const key=fileKey(file.path);
+        latest.set(key,{file,section,id:round.id});
+      }
+    }
+  }
+  return latest;
+}
