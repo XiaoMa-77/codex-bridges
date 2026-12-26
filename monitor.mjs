@@ -6,12 +6,16 @@ import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
-import { reviewDue, reviewDelay } from './supervision.mjs';
+import {verifyFiles} from './shared.mjs';
+import {configure,route,stageFiles,consultNext,queueConsult,uploadDir} from './forum.mjs';
+import {versionInfo,restoreVersion,fingerprint} from './versions.mjs';
+import { reviewDue, reviewDelay, runReviewer } from './supervision.mjs';
 import { idPattern } from './protocol.mjs';
 import { cleanExpired, openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
 
+const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','../forum.mjs','../versions.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -23,23 +27,33 @@ const inside = (root, path) => {
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep);
 };
 
-export function snapshot(db, roots, requested) {
+export function snapshot(db, roots, requested, search='') {
   const tasks = [];
   const visible=new Map();
-  const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision,proposal,reviewer_pid FROM tasks ORDER BY created DESC,rowid DESC');
+  const getRoom=db.prepare('SELECT * FROM rooms WHERE id=?');
+  const match=search&&db.prepare(`SELECT 1 FROM tasks t WHERE t.conversation_id=? AND (
+    instr(lower(printf('%s %s %s %s %s %s %s %s',project,preview,assignment,result,criteria,proposal,evidence,feedback)),?) OR
+    EXISTS(SELECT 1 FROM messages WHERE task_id=t.id AND instr(lower(body),?))) LIMIT 1`);
+  const hits=new Map();
+  const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision,proposal,reviewer_pid,gate,worker,error FROM tasks ORDER BY created DESC,rowid DESC');
   for (const row of query.iterate()) {
     if (!visible.has(row.project))visible.set(row.project,roots.some(root=>inside(root,row.project)));
     if (!visible.get(row.project)) continue;
-    tasks.push({id:row.id, conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
+    if(match&&!hits.has(row.conversation_id))hits.set(row.conversation_id,!!match.get(row.conversation_id,search,search));
+    tasks.push({id:row.id,room:getRoom.get(row.conversation_id),gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
       status:row.status, review:reviewState(row), needsInput:JSON.parse(row.proposal||'null')?.kind==='blocked',
       reviewing:!!row.reviewer_pid && !row.proposal && !row.decision, created:row.created ?? row.updated});
   }
-  const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running') ?? tasks[0];
+  const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running'&&!t.room?.archived) ?? tasks.find(t=>!t.room?.archived) ?? tasks[0];
   if (!selected) return { tasks, rounds:[] };
   const hasLog = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get();
-  const messages = hasLog && db.prepare('SELECT at,kind,body FROM messages WHERE task_id=? ORDER BY rowid');
+  const messages = hasLog && db.prepare('SELECT m.rowid AS seq,at,kind,body,d.request FROM messages m LEFT JOIN deliveries d ON d.message=m.rowid WHERE task_id=? ORDER BY m.rowid');
   const rounds = db.prepare('SELECT t.*,c.thread_id FROM tasks t LEFT JOIN conversations c ON c.id=t.conversation_id WHERE t.conversation_id=? ORDER BY t.rowid')
     .all(selected.conversation).filter(r=>r.project===selected.project).map(r=>({
+      gate:r.gate,workflow:r.workflow,tokens:r.tokens,versions:JSON.parse(r.versions||'null'),
+      preference:db.prepare('SELECT workflow FROM preferences WHERE project=?').get(r.project_key)?.workflow,
+      consults:db.prepare('SELECT id,stage,activity,recipient,created FROM consultations WHERE task=? ORDER BY rowid').all(r.id),
+      uploads:Object.fromEntries(db.prepare('SELECT id,files FROM uploads WHERE task=?').all(r.id).map(u=>[u.id,JSON.parse(u.files)])),
       id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
       launching:r.launching, serverReady:r.server_ready, firstOutput:r.first_output, cold:r.cold,
       reviewDueAt:r.supervised_at && r.finished ? r.finished+reviewDelay : null,
@@ -79,8 +93,9 @@ async function forwardDiscussion({state,roots,codex},row,inboxId) {
   try { return await result; } finally {child.stdin.end();}
 }
 
-export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
+export async function serveMonitor(config, {deliver=forwardDiscussion,review=runReviewer,supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
+    ['/room.css',['room.css','text/css']],['/room.js',['room.js','text/javascript']],
     ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],
     ['/view.js', ['view.js','text/javascript']], ['/codex.svg', ['codex.svg','image/svg+xml']],
     ['/antigravity.svg', ['antigravity.svg','image/svg+xml']],
@@ -105,7 +120,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
       if (req.url==='/ping') return reply(200, JSON.stringify({build,proof:digest(token), active:Date.now()-lastSeen<30000}));
       if (req.headers.authorization!=='Bearer '+token) return reply(401,'{}');
       const url = new URL(req.url,origin);
-      const download=url.pathname.match(/^\/files\/([a-f0-9-]+)\/(inputs|outputs)\/(\d+)$/);
+      const download=url.pathname.match(/^\/files\/([a-f0-9-]+)\/(inputs|outputs|shared|before|after)\/(\d+)$/);
       if (!post && url.pathname!=='/api' && !download) return reply(404,'{}');
       lastSeen=Date.now();
       const settings=config();
@@ -120,13 +135,37 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
         req.setEncoding('utf8');
         for await(const chunk of req){
           raw+=chunk;
-          if(raw.length>80000)return reply(413,'{}');
+          if(raw.length>34500000)return reply(413,'{}');
         }
         let input;
         try{input=JSON.parse(raw);}catch{return reply(400,'{}');}
         if(!idPattern.test(input?.taskId) || (input.messageId!==undefined && (typeof input.messageId!=='string'||!idPattern.test(input.messageId))))return reply(400,'{}');
         const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(input.taskId);
         if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
+        try{
+          const replyTask=()=>reply(200,JSON.stringify({taskId:row.id}));
+          if(input.action==='configure'){configure(db,row,input);return replyTask();}
+          if(input.action==='version'){
+            const {file}=versionInfo(state,row,input.index,input.side);
+            return reply(200,JSON.stringify({current:fingerprint(row.project,file.path)}));
+          }
+          if(input.action==='restore'){restoreVersion(db,state,row,input);return replyTask();}
+          if(input.action==='message'){
+            const text=typeof input.text==='string'?input.text.trim():'';
+            if(!text||text.length>12000)throw Error('请填写 1 至 12000 字的消息');
+            if(['暂停','继续'].includes(text)&&!input.files){
+              configure(db,row,{field:'paused',value:text==='暂停'});return replyTask();
+            }
+            if(getPaused(db,row))throw Error('协作已暂停，发送“继续”可恢复。');
+            const {recipient,question,discuss}=route(row,text);
+            if(input.files)await stageFiles(db,state,row,input.messageId,input.files);
+            if(discuss){
+              queueConsult(db,row,input.messageId,recipient,question);
+              void pump();
+              return replyTask();
+            }
+          }
+        }catch(error){return reply(409,JSON.stringify({error:error.message}));}
         if(input.action==='requestReview'){
           if(!supervise)return reply(409,JSON.stringify({error:'后台复核服务未启用。'}));
           const enabled=db.prepare(`UPDATE tasks SET supervised_at=finished
@@ -157,6 +196,19 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
         if(!idPattern.test(id))return reply(404,'{}');
         const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
         if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
+        if(['before','after'].includes(section)){
+          const {path,file}=versionInfo(state,row,Number(index),section);
+          if(!file[section])return reply(404,'{}');
+          return reply(200,readFileSync(path),'application/octet-stream');
+        }
+        if(section==='shared'){
+          const batch=url.searchParams.get('batch');
+          if(!idPattern.test(batch))return reply(404,'{}');
+          const files=db.prepare('SELECT files FROM uploads WHERE id=? AND task=?').get(batch,id);
+          const file=JSON.parse(files?.files||'[]')[index],base=uploadDir(state,id,batch);
+          if(!file||!inside(base,join(base,file.path)))return reply(404,'{}');
+          return reply(200,readFileSync(join(base,file.path)),'application/octet-stream');
+        }
         const file=JSON.parse((section==='inputs'?row.attachments:row.outputs)||'[]')[index];
         if(!file || file.archived===false || (file.batch && !idPattern.test(file.batch)))return reply(404,'{}');
         const base=join(state,'tasks',id,section,file.batch||'');
@@ -169,7 +221,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
         res.on('close',()=>stream.destroy());
         return;
       }
-      const value=JSON.stringify(snapshot(db,roots,url.searchParams.get('task')));
+      const value=JSON.stringify(snapshot(db,roots,url.searchParams.get('task'),(url.searchParams.get('q')||'').slice(0,200).toLowerCase()));
       const tag='"'+digest(value)+'"';
       res.setHeader('ETag',tag);
       if (req.headers['if-none-match']===tag) return reply(304);
@@ -178,7 +230,27 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
   origin='http://127.0.0.1:'+server.address().port;
-  let checking=0,closed=false;
+  let checking=0,closed=false,consulting=0,lastScan=0;
+  async function pump(){
+    if(closed||!db||consulting>=3)return;
+    consulting++;
+    try{
+      const current=config(),allowed=p=>current.roots.some(root=>inside(root,p));
+      if(Date.now()-lastScan>5000){
+        lastScan=Date.now();
+        for(const row of db.prepare("SELECT * FROM tasks WHERE decision IS NULL AND status='completed' AND proposal IS NOT NULL").all()){
+          if(!allowed(row.project)||JSON.parse(row.proposal).kind!=='ready')continue;
+          try{verifyFiles(db,row);}catch(error){
+            const blocked={kind:'blocked',id:randomBytes(16).toString('hex'),evidence:error.message,at:Date.now()};
+            db.prepare('UPDATE tasks SET proposal=? WHERE id=? AND decision IS NULL AND proposal=?').run(JSON.stringify(blocked),row.id,row.proposal);
+          }
+        }
+      }
+      await consultNext(db,current,allowed,review);
+    }catch(error){console.error('Discussion:',error.message);}
+    finally{consulting--;if(closed&&!checking&&!consulting)db?.close();}
+  }
+  const discussionTimer=setInterval(pump,1200);
   const timer=supervise && setInterval(async()=>{
     if(checking>=3 || closed)return;
     checking++;
@@ -188,14 +260,14 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
       db??=openStore(current.state);
       recoverDeliveries(db);
       cleanExpired(db);
-      await reviewDue(db,current);
+      await reviewDue(db,current,review);
     }catch(error){console.error('Background review:',error.message);}
-    finally{checking--;if(closed && !checking)db?.close();}
+    finally{checking--;if(closed && !checking && !consulting)db?.close();}
   },5000);
   server.on('close',()=>{
     closed=true;
-    clearInterval(timer);
-    if(!checking)db?.close();
+    clearInterval(timer);clearInterval(discussionTimer);
+    if(!checking&&!consulting)db?.close();
   });
   return {server,origin,token};
 }

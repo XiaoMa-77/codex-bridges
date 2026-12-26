@@ -32,7 +32,7 @@ async function openExecutor() {
   const configuration = await Promise.all([codex, state, ...roots].map(path => realpath(path)));
   // Never attach an upgraded client to an older executor that lacks its tools.
   const hash = createHash('sha256').update(JSON.stringify([key, reverse, ...configuration.map(path => path.toLowerCase())]));
-  for (const file of [bridge, ...['archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs', 'store.mjs', 'protocol.mjs'].map(name => join(dirname(bridge), name))]) {
+  for (const file of [bridge, ...['versions.mjs','forum.mjs','archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs', 'store.mjs', 'protocol.mjs'].map(name => join(dirname(bridge), name))]) {
     hash.update(await readFile(file));
   }
   const fingerprint = hash.digest('hex').slice(0, 32);

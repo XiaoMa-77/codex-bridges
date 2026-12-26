@@ -31,6 +31,7 @@ export function toolDefinitions(roots, reverse=false) {
       description: 'Only with /codex_bridges in this user message. Assign a task to local Codex or continue a prior Codex conversation. While status is running, call codex_wait with the returned taskId and wait for the result. When completed, independently verify the result and submit ready via codex_review to request human approval, or revise to request corrections. Never accept on behalf of the user.',
       inputSchema: input({
         ...sharedFields,
+        workflow:{type:'string',enum:['fast','plan','independent','strict','discuss'],description:'Honor the user-selected workflow. Plan, independent and strict wait for the human in the dashboard before dispatch. Discuss is read-only.'},
         sourceTaskId:idField('Explicitly transfer a prior finished bridge task and its history in the same project to this new conversation. Do not combine with conversationId.'),
         prompt: { type: 'string', minLength: 1, maxLength: 60000 },
         criteria: { type: 'string', maxLength: 4000, description: 'Acceptance criteria for the supervisor to verify after the worker returns.' },
@@ -85,7 +86,7 @@ export function discovery(method, params, tools) {
   const versions = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
   return {
     protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions.at(-1),
-    capabilities: { tools: {} }, serverInfo: { name: 'antigravity-codex', version: '3.2.0' },
+    capabilities: { tools: {} }, serverInfo: { name: 'antigravity-codex', version: '3.3.0' },
     instructions: tools[0].name==='agy_send' ? 'Only when the user explicitly selects codex_bridges in Codex, supervise Antigravity via agy_send, agy_wait and agy_review. Use agy_steer for queued corrections, agy_recent for recovery. Include authorized attachments and context. Submit ready after verification and ask the user to confirm in the bridge panel. Wait with discussion=true, track latestTaskId and read older userMessages via userBefore=nextUserBefore. Never approve on behalf of a user or delegate recursively.' : instructions,
   };
 }

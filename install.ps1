@@ -129,7 +129,7 @@ $hooks[$gateName] = @{
     })
 }
 
-$modules = @('archive.mjs','antigravity.mjs','shared.mjs','supervision.mjs','monitor.mjs', 'monitor/view.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
+$modules = @('versions.mjs','forum.mjs','archive.mjs','antigravity.mjs','shared.mjs','supervision.mjs','monitor.mjs', 'monitor/view.js','monitor/room.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
 foreach ($module in $modules) {
     & $node --check (Join-Path $PSScriptRoot $module)
     if ($LASTEXITCODE) { throw "Invalid runtime module $module" }
@@ -164,7 +164,7 @@ foreach ($module in $modules) {
 }
 $viewer = Join-Path $installPath 'monitor'
 New-Item -ItemType Directory -Path $viewer -Force | Out-Null
-foreach ($asset in 'index.html', 'style.css', 'view.js', 'antigravity.svg', 'codex.svg', 'brand.svg', 'brand.ico', 'LICENSE-lobe-icons.txt') {
+foreach ($asset in 'index.html', 'style.css', 'view.js','room.js','room.css', 'antigravity.svg', 'codex.svg', 'brand.svg', 'brand.ico', 'LICENSE-lobe-icons.txt') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'extract.py') -Destination $installPath

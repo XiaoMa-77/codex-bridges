@@ -1,0 +1,63 @@
+/* Collaboration */
+
+#collection,#recipient,.roomDialog select,.roomDialog input {font:inherit;background:var(--well);border:1px solid var(--edge);border-radius:9px;color:var(--ink);padding:7px;min-width:0}
+#collection {padding:2px 0;color:var(--muted);background:var(--rail);border:0;max-width:112px}
+#recipient {font-size:12px;max-width:142px}
+#presence,#members,#members>span,.buttons,.limits,.dialogTitle,#picked {display:flex;align-items:center;gap:10px}
+#presence {flex-wrap:wrap;justify-content:space-between;font-size:12px;color:var(--muted);margin-block:-3px}
+#members {gap:clamp(10px,2vw,36px);flex-wrap:wrap}
+#members>span {display:inline-grid;grid-template-columns:auto 1fr;gap:0 8px;line-height:1.5}
+#members .avatar {width:29px;height:29px;grid-row:span 2;overflow:hidden;border-radius:10px}
+#members b {font-size:13px;color:var(--ink)}
+#members small {font-size:11px;font-variant-numeric:tabular-nums}
+#meter {margin-left:auto;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#meter.warning {color:var(--pending);font-weight:600}
+.roomAction,#gate,.roomDialog button,#hold,#picked button,#attachFile {display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:550;background:var(--panel);color:var(--text);border:1px solid var(--edge);padding:8px 12px;border-radius:10px;cursor:pointer;flex:none}
+.roomAction,#gate,.roomDialog button,#hold,#picked button {font-size:13px}
+.roomAction:hover,.roomDialog button:hover,.roomDialog button[aria-pressed=true],#hold:hover,#picked button:hover,#attachFile:hover {color:var(--accent);background:var(--raised);border-color:var(--accent)}
+#gate {background:var(--accent);color:var(--on-accent)}
+#gate:disabled {background:var(--raised);color:var(--muted);cursor:default}
+#attachFile {width:34px;height:34px;padding:0}
+#hold {font-size:12px;padding-inline:9px}
+#picked,.buttons,.limits {flex-wrap:wrap}
+#picked {margin-bottom:7px;max-height:96px;overflow:auto}
+#picked button {max-width:100%;overflow-wrap:anywhere;padding:5px 8px}
+.dragging .editor {outline:2px dashed var(--accent)}
+.roomDialog {width:min(535px,94vw);max-height:86dvh;background:var(--panel);border-radius:18px;padding:24px;color:var(--text);box-shadow:0 20px 90px #02061745;border:1px solid var(--edge);font-size:14px;overflow:auto}
+.roomDialog::backdrop {background:#10172666;backdrop-filter:blur(4px)}
+.dialogTitle {justify-content:space-between;margin:0 0 18px}
+.dialogTitle button {padding:0;width:32px;height:32px;font-size:20px}
+.roomDialog h2 {font-size:19px;margin:0;color:var(--ink)}
+.roomDialog h3 {font-size:14px;margin:20px 0 10px;overflow-wrap:anywhere}
+.roomDialog p {margin:9px 0 14px;color:var(--muted);font-size:13px;line-height:1.7}
+.roomDialog select,.roomDialog input {width:100%;padding:10px}
+.limits label {flex:1;min-width:90px;font-size:12px;color:var(--muted)}
+.limits input {margin-top:5px;font-size:14px}
+#filesDialog {width:min(890px,95vw)}
+#changes {max-height:230px;overflow:auto}
+#changes button {display:block;width:100%;text-align:left;overflow-wrap:anywhere;border-radius:0;border-width:0 0 1px;padding:12px}
+.diffText {background:var(--well);padding:14px;max-height:46vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;font:13px/1.75 var(--mono);border-radius:10px}
+.diffText span {display:block}
+.plus,.minus {background:color-mix(in srgb,var(--success) 12%,transparent);color:var(--success)}
+.minus {background:color-mix(in srgb,var(--failure) 12%,transparent);color:var(--failure)}
+@media(max-width:1280px){.composeLine {flex-wrap:wrap}#discussionStatus {order:5;max-width:100%!important}#say {margin-left:auto}}
+@media(max-width:940px){#heading {flex-wrap:wrap}#heading .project {flex:1;min-width:50%}#members {justify-content:space-between;width:100%}#meter {margin-left:0}#presence {margin:0}.roomAction {padding:7px 9px;font-size:12px}}
+@media(max-width:540px){.roomDialog {padding:15px}#members .avatar {display:none}#members>span {display:flex;flex-direction:column;align-items:flex-start}#members small {font-size:10px}#members b {font-size:12px}#members {gap:4px}#recipient {max-width:124px}#heading .project {min-width:70%}#heading {gap:6px}}
+@media print {body>*:not(#printLog) {display:none!important}html,body {display:block!important;overflow:visible!important;height:auto!important;background:white!important}#printLog[hidden] {display:block!important;color:black;white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.6 sans-serif;margin:0}}
+
+#toast {max-width:min(90vw,580px);bottom:auto;top:66px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:760px){
+  #workspace {gap:9px}
+  #heading .project {flex-basis:100%;width:100%}
+  #heading .roomAction,#native {padding:6px 8px;min-height:31px}
+  #presence {gap:4px}
+  #members {margin-bottom:2px}
+  #meter {margin-left:0}
+  .grid article,.grid article:has(#composer:not([hidden])) {height:100%;min-height:360px}
+}
+@media(max-width:760px) and (max-height:800px){
+  #timings {display:none}
+}
+@media(max-height:720px) and (min-width:761px){
+  #timings {display:none}
+}

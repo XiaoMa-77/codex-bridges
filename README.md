@@ -18,6 +18,8 @@
 | Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
 | Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
 
+**三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过「协作设置」切换项目模式、管理用量提醒和导出记录。「文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
+
 **快速部署（网页 + 桌面 App）** · [下载最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 中的版本 ZIP，完整解压后双击 `Install-Full.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、.NET Framework 4.8、WebView2 Runtime、已登录的 Codex CLI 和 Antigravity，以及可写的非系统 NTFS 固定盘；双向使用还需要已登录且支持流式输入的 `agy.exe`。仅需要网页时使用 `Install.cmd`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
 
 桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。

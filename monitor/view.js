@@ -246,14 +246,14 @@ function showList(){
     else byThread.get(task.conversation).first=task.preview;
   }
   const counts={all:0,working:0,pending:0}, rows=[];
-  for(const task of byThread.values()){
-    if(!(task.project+' '+task.first+' '+task.preview).toLowerCase().includes(search))continue;
+  for(const task of [...byThread.values()].sort((a,b)=>(b.room?.pinned||0)-(a.room?.pinned||0))){
+    if(!Room.include(task,search))continue;
     const state=style(task);
     counts.all++;
     if(state==='working' || state==='pending')counts[state]++;
     if(filter!=='all' && state!==filter)continue;
     rows.push({key:'thread:'+task.conversation,id:task.id,state,label:status(task),project:task.project,
-      first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
+      mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
   }
   for(const button of $('filters').children)setText(button.firstElementChild,counts[button.dataset.filter]);
   setText($('count'),rows.length);
@@ -271,7 +271,7 @@ function showList(){
     node.setAttribute('aria-current',String(row.selected));
     node.title=row.project+'\n'+(row.first||'');
     const [name,badge,preview,when]=node.children;
-    setText(name,project(row.project));
+    setText(name,row.mark+project(row.project));
     setText(badge,row.label);
     setText(preview,row.first?.replaceAll(row.project,'当前项目').replace(/(当前项目目录|当前项目)\s*当前项目/g,'当前项目')||date(row.created));
     setText(when,date(row.created)+'  '+clock(row.created).slice(0,5));
@@ -291,13 +291,13 @@ function fileCards(row){
     const badge=el('span','fileType',icon);
     badge.dataset.ext=icon;
     const size=file.bytes<1024?file.bytes+' B':file.bytes<1048576?(file.bytes/1024).toFixed(1)+' KB':(file.bytes/1048576).toFixed(1)+' MB';
-    info.append(el('b','',name),el('small','',ext+'  ·  '+size+(button.disabled?' · 未归档':'')));
+    info.append(el('b','',name),el('small','',ext+'  ·  '+size+(file.delivery?' · '+file.delivery:'')+(button.disabled?' · 未归档':'')));
     const arrow=$('copyPath').querySelector('svg').cloneNode(true);
     arrow.querySelector('use').setAttribute('href','#download-icon');
     button.append(badge,info,arrow);
     button.onclick=async()=>{
       try{
-        const response=await fetch('/files/'+row.task+'/'+row.section+'/'+file.index,{headers:{Authorization:'Bearer '+token}});
+        const response=await fetch('/files/'+row.task+'/'+row.section+'/'+file.index+(row.batch?'?batch='+row.batch:''),{headers:{Authorization:'Bearer '+token}});
         if(!response.ok || !response.headers.get('Content-Type')?.includes('octet-stream'))throw Error();
         const link=el('a');
         link.href=URL.createObjectURL(await response.blob());
@@ -340,9 +340,20 @@ function chatRows(rounds){
     let previous;
     const later=[];
     for(const [position,message] of round.messages.entries()){
+      const custom=Room.message(message);
+      if(custom){
+        const show=()=>{
+          add('forum:'+position,custom.who,custom.label,message.body,message.at);
+          Room.attach(rows.at(-1),round,custom.batch);
+        };
+        if(round.finished && message.at>=round.finished)later.push(show);else show();
+        continue;
+      }
       if(['user','inbox','confirmed','undelivered','proposal'].includes(message.kind)){
-        const show=()=>add('participant:'+position,message.kind==='proposal'?lead:'我',
+        const show=()=>{add('participant:'+position,message.kind==='proposal'?lead:'我',
           ({user:'参与讨论',inbox:'投递中',confirmed:'验收',undelivered:'未确认投递',proposal:'复核意见'})[message.kind],message.body,message.at);
+          Room.attach(rows.at(-1),round,message.request);
+        };
         if(round.finished && message.at>=round.finished)later.push(show);else show();
         continue;
       }
@@ -422,7 +433,7 @@ function renderRow(row,node,previous){
   setText(head.children[1],row.label);
   setText(head.querySelector('time'),clock(row.at));
   copyValues.set(head.lastChild,row.raw);
-  if(previous?.text===row.text){expandEntry(node,!toggle.hidden && (folded.get(row.key)??true));return;}
+  if(previous?.text===row.text && JSON.stringify(previous?.files)===JSON.stringify(row.files)){expandEntry(node,!toggle.hidden && (folded.get(row.key)??true));return;}
   const scrollers=Array.from(body.querySelectorAll('pre,.tableBox'),box=>box.scrollLeft);
   body.hidden=!row.text;
   rich(body,row.text);
@@ -702,7 +713,7 @@ function canApprove(round){
     Array.from(feed.querySelectorAll('[data-proposal-id]')).some(node=>node.dataset.proposalId===id);
 }
 function isApproval(round,text){
-  return round.review==='awaiting_user' && round.proposal?.kind==='ready' && /^(行|可以了|可以验收了?|验收通过|确认验收|同意验收)[！!。]?$/.test(text);
+  return !Room.hasFiles(round.id) && round.review==='awaiting_user' && round.proposal?.kind==='ready' && /^(行|可以了|可以验收了?|验收通过|确认验收|同意验收)[！!。]?$/.test(text);
 }
 function showComposer(round){
   if(editing!==round.id){
@@ -711,6 +722,7 @@ function showComposer(round){
     seenReview=draft?.review??(draft?null:undefined);
     editing=round.id;
   }
+  Room.composer(round);
   const ready=round.review==='awaiting_user' && round.proposal?.kind==='ready';
   $('composer').hidden=!['working','pending','awaiting_user','accept'].includes(round.review);
   const confirm=isApproval(round,input.value.trim());
@@ -718,11 +730,11 @@ function showComposer(round){
   const stale=ready && !canApprove(round);
   $('seeReview').hidden=!stale;
   $('approve').hidden=!ready || confirm || stale;
-  const sending=round.messages.some(m=>m.kind==='inbox');
-  $('approve').disabled=stale || posting || sending || !!input.value.trim();
-  $('say').disabled=(confirm && stale) || posting || sending || !input.value.trim();
+  const sending=Room.busy(round)||round.messages.some(m=>m.kind==='inbox');
+  $('approve').disabled=Room.hasFiles(round.id)||stale || posting || sending || !!input.value.trim();
+  $('say').disabled=(confirm && stale) || posting || sending || (!input.value.trim()&&!Room.hasFiles(round.id));
   setText($('say').lastChild,confirm?'发送并验收':'发送');
-  setText($('discussionStatus'),sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
+  setText($('discussionStatus'),Room.busy(round)?'只读讨论中':sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
     round.proposal?.kind==='blocked'?'需要你的意见':round.status==='running'?'讨论中':'已返回结果');
 }
 $('seeReview').onclick=()=>{
@@ -732,6 +744,9 @@ $('seeReview').onclick=()=>{
   if(round.id!==editing)return;
   setFollow(true);
   renderFeed();
+  const proposal=Array.from(feed.querySelectorAll('[data-proposal-id]')).find(node=>node.dataset.proposalId===round.proposal?.id);
+  if(!proposal)return;
+  proposal.scrollIntoView({block:'center'});
   seenReview=round.proposal?.id;
   saveDraft(round.id,input.value);
   showComposer(round);
@@ -761,7 +776,13 @@ $('requestReview').onclick=async()=>{
 };
 async function submitDiscussion(confirm){
   if(posting || !data)return;
-  const round=data.rounds.at(-1), text=input.value.trim();
+  const round=data.rounds.at(-1);
+  if(Room.busy(round))return;
+  let text=input.value.trim();
+  if(Room.hasFiles(round.id)){
+    if(confirm)return;
+    if(!text||/^@(全部|Codex|Antigravity)$/i.test(text))text=(text+' 请检查所附资料并说明依据。').trim();
+  }
   if(editing!==round.id || (!text && !confirm) || round.messages.some(m=>m.kind==='inbox'))return;
   if(isApproval(round,text))confirm=true;
   if(confirm && !canApprove(round)){toast('请先查看最新复核意见');return;}
@@ -771,10 +792,11 @@ async function submitDiscussion(confirm){
   showComposer(round);
   try{
     const response=await fetch('/discussion',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({...retry,action:confirm?'confirm':'message',proposalId:confirm?seenReview:undefined})});
+      body:JSON.stringify({...retry,files:await Room.files(round.id),action:confirm?'confirm':'message',proposalId:confirm?seenReview:undefined})});
     const result=await response.json();
     if(!response.ok || !result.taskId)throw Error(result.error||'发送失败，请刷新后重试。');
     retry=null;
+    Room.clear(round.id);
     saveDraft(round.id,'');
     if(editing===round.id){
       if(!seenReview)seenReview=undefined;
@@ -816,6 +838,7 @@ function draw(){
   $('native').hidden=!round.thread;
   if(round.thread)$('native').href='codex://threads/'+round.thread;
   else $('native').removeAttribute('href');
+  Room.draw(round);
   showDetails(round);
   timeline(viewKey!==tab+':'+data.rounds[0].id);
   renderFeed();
@@ -824,6 +847,7 @@ function draw(){
 function tick(){
   const round=data?.rounds.at(-1), now=Date.now();
   if(!round)return;
+  Room.presence(round);
   drawTimings(round,now);
   document.querySelectorAll('.cost[data-start]').forEach(node=>setText(node,duration(Number(node.dataset.start),now)));
   if(round.status==='running' && now-round.updated>90000 && !paused){
@@ -849,7 +873,7 @@ async function poll(){
   const version=generation;
   fetching=true;
   try {
-    const response=await fetch('/api?task='+encodeURIComponent(requested),{
+    const response=await fetch('/api?task='+encodeURIComponent(requested)+'&q='+encodeURIComponent($('search').value.trim()),{
       headers:{Authorization:'Bearer '+token,...(etag?{'If-None-Match':etag}:{})},signal:AbortSignal.timeout(5000)});
     if(version!==generation)return;
     if(response.status!==304 && !response.ok)throw new Error(response.status===401?'请从本机启动器重新打开监看页。':'连接失败');
@@ -903,6 +927,7 @@ function choose(button){
 }
 function selectTask(id){
   if(!id){
+    $('collection').value='active';
     $('search').value='';
     filter='all';
     choose($('filters').firstElementChild);
@@ -925,7 +950,7 @@ $('filters').onclick=event=>{
   choose(button);
   if(data)showList();
 };
-$('search').oninput=()=>{if(data)showList();};
+$('search').oninput=Room.search;
 $('scope').onclick=event=>{
   const button=event.target.closest('button');
   if(!button)return;

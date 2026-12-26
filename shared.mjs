@@ -1,6 +1,7 @@
 import { realpathSync, statSync, createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, isAbsolute, relative, resolve, sep } from 'node:path';
+import {fingerprint} from './versions.mjs';
 import { preview, digest, folder } from './archive.mjs';
 import { checkText } from './protocol.mjs';
 
@@ -82,7 +83,7 @@ function taskChain(db,row){
 export function history(db,row,offset,whole=false) {
   if (!Number.isSafeInteger(offset) || offset<0)throw Error('Invalid historyOffset.');
   const rounds=taskChain(db,row);
-  const messages=db.prepare("SELECT at,kind,body FROM messages WHERE task_id=? AND kind NOT IN ('inbox','undelivered') ORDER BY rowid");
+  const messages=db.prepare("SELECT at,kind,body FROM messages WHERE task_id=? AND kind NOT IN ('inbox','undelivered') AND (kind NOT LIKE 'ask:%' AND kind NOT LIKE 'reply:%' OR kind LIKE 'ask:all:%' OR kind LIKE 'reply:all:%') ORDER BY rowid");
   const json=JSON.stringify(rounds.map(r=>({taskId:r.id,worker:r.worker,assignment:r.assignment,criteria:r.criteria,
     attachments:JSON.parse(r.attachments||'[]'),messages:messages.all(r.id),result:r.result,error:r.error,truncated:!!r.truncated,
     outputs:JSON.parse(r.outputs||'[]'),proposal:JSON.parse(r.proposal||'null'),decision:r.decision,evidence:r.evidence,feedback:r.feedback})));
@@ -95,8 +96,9 @@ export function history(db,row,offset,whole=false) {
 export function verifyFiles(db,row){
   const latest=new Map();
   for(const round of taskChain(db,row)){
-    for(const section of ['attachments','outputs']){
-      for(const file of JSON.parse(round[section]||'[]')){
+    for(const section of ['attachments','outputs','versions']){
+      const files=section==='versions'?JSON.parse(round.versions||'null')?.files||[]:JSON.parse(round[section]||'[]');
+      for(const file of files){
         const key=process.platform==='win32'?file.path.toLowerCase():file.path;
         latest.set(key,{file,section,id:round.id});
       }
@@ -104,6 +106,10 @@ export function verifyFiles(db,row){
   }
   for(const {file,section,id} of latest.values()){
     try{
+      if(section==='versions'){
+        if(fingerprint(row.project,file.path)!==file.after)throw Error();
+        continue;
+      }
       const current=inspect(row.project,file.path);
       let expected=file.sha256;
       if(section==='outputs'){

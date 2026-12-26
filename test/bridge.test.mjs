@@ -255,3 +255,35 @@ test('status and history polling do not postpone fallback review',async t=>{
     assert.equal(db.prepare('SELECT supervised_at FROM tasks').get().supervised_at,1);
   }finally{db.close();}
 });
+
+test('strict workflow waits at every boundary; discussion-only never grants write',async t=>{
+  const {root,state,call,request}=client(t);
+  const initial=await call('codex_send',{projectDir:root,prompt:'stage demo',workflow:'strict',mode:'workspace-write',waitSeconds:0});
+  const {configure,consultNext}=await import('../forum.mjs');
+  const db=openStore(state);
+  const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(initial.taskId);
+  const advance=value=>configure(db,row(),{field:'gate',value,sequence:db.prepare('SELECT max(rowid) n FROM messages').get().n});
+  try{
+    assert.equal(initial.gate,'authorize');
+    assert.equal(row().started,null);
+    advance('authorize');
+    await consultNext(db,{state},()=>true,async({assistant})=>assistant+' reviewed');
+    assert.equal(row().gate,'approve');
+    assert.equal(row().started,null);
+    configure(db,row(),{field:'paused',value:true});
+    await new Promise(r=>setTimeout(r,1000));
+    assert.equal(row().started,null);
+    configure(db,row(),{field:'paused',value:false});
+    advance('approve');
+    const done=await call('codex_wait',{taskId:initial.taskId,waitSeconds:5,watch:false});
+    assert.equal(done.status,'completed');
+    assert.equal(done.gate,'review');
+    const review={taskId:initial.taskId,decision:'ready',evidence:'verified'};
+    assert.equal((await request('tools/call',{name:'codex_review',arguments:review})).isError,true);
+    advance('review');
+    assert.equal((await call('codex_review',review)).reviewStatus,'awaiting_user');
+    assert.equal(row().decision,null);
+    const next=await call('codex_send',{projectDir:root,prompt:'discuss',mode:'workspace-write',workflow:'discuss'});
+    assert.equal(db.prepare('SELECT mode FROM tasks WHERE id=?').get(next.taskId).mode,'read-only');
+  }finally{db.close();}
+});

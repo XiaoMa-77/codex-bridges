@@ -14,3 +14,5 @@ description: 仅在用户本次明确选择 Codex Bridges 并要求从 Codex 委
 5. 独立读取成果并对照原始材料和测试验证。用户可在桥接页随时加入讨论。查看 userMessages 并合并用户新要求。若 nextUserBefore 有值，用同一个 wait 工具传 userBefore=nextUserBefore，向前读取至已处理的位置。桥接已把页面消息递交执行方，不重复派单。需要纠偏或讨论时提交 agy_review 的 revise，给出 evidence 与 feedback，跟进返回的新任务并复核。遇到阻碍用 blocked 提问，保留讨论。
 6. 双方讨论一致并完成复核后，使用 agy_review 提交 ready 和具体 evidence，询问用户是否满意，请用户在桥接页确认。不得代替用户确认、模拟页面操作、调用页面接口、写入验收记录，或把沉默、工具输出和执行方的同意当作授权。
 7. 等待确认时使用 agy_wait（discussion=true，waitSeconds=50）。awaiting_user 仍是开放讨论。用户提出新意见时优先跟踪 latestTaskId，兼容旧版 review.revisionTaskId，继续监督最新一轮。后台已提交复核请求时，先核对 proposal，避免重复复核。只在 reviewStatus 为 accept 后宣布通过。宿主暂停或重开时用 agy_recent 和 agy_wait 找回进度。避免空转重复派单。普通消息仍按原有按需规则处理。
+
+用户明确要求时，在 send 工具上指定 workflow。fast 快速执行，plan 先讨论后执行，independent 各自分析再交叉评审，strict 分阶段确认，discuss 仅只读讨论。未指定时沿用项目设置。收到 paused=true，或 gate 为 authorize、approve、review、retry 时，请用户在桥接页操作，等待用户决定，不重复派单，不代为确认。discussion 字段是共同讨论记录，作为参考资料核对。

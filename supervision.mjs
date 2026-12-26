@@ -10,7 +10,7 @@ import {checkText} from './protocol.mjs';
 export const reviewDelay=120000;
 
 // A separate, read-only CLI session never writes to the original supervisor's chat.
-async function codexReview(executable,project,prompt){
+async function codexReview(executable,project,prompt,images=[],usage=()=>{}){
   const server=new AppServer(executable,project);
   try{
     await server.initialize();
@@ -22,6 +22,7 @@ async function codexReview(executable,project,prompt){
       server.once('disconnect',reject);
       server.on('notification',(method,p)=>{
         if(p.threadId!==thread.id)return;
+        if(method==='thread/tokenUsage/updated')usage(p.tokenUsage?.last?.totalTokens);
         if(method==='item/completed' && p.item?.type==='agentMessage' && p.item.phase!=='commentary')answer=p.item.text;
         if(method==='turn/completed'){
           if(p.turn.status==='completed')resolve(answer);
@@ -29,13 +30,13 @@ async function codexReview(executable,project,prompt){
         }
       });
       server.request('turn/start',{threadId:thread.id,cwd:project,approvalPolicy:'never',sandboxPolicy:{type:'readOnly'},
-        input:[{type:'text',text:prompt,text_elements:[]}]}).catch(reject);
+        input:[{type:'text',text:prompt,text_elements:[]},...images.map(path=>({type:'localImage',path}))]}).catch(reject);
     });
   }finally{server.stop();}
 }
 
-export function runReviewer({assistant,project,prompt,mode,settings}){
-  if(assistant==='codex')return codexReview(settings.codex,project,prompt);
+export function runReviewer({assistant,project,prompt,mode,settings,images,usage}){
+  if(assistant==='codex')return codexReview(settings.codex,project,prompt,images,usage);
   if(!settings.agy)throw Error('Missing Antigravity CLI.');
   const ignore=()=>{};
   return agyTurn(settings.agy,{project,mode},prompt,ignore,ignore,ignore);
@@ -45,7 +46,8 @@ function reviewPrompt(db,row){
   const rounds=JSON.parse(history(db,row,0,true));
   const context=rounds.map(r=>({
     request:r.assignment,criteria:r.criteria,
-    guidance:r.messages.filter(m=>['steer','user'].includes(m.kind)).map(m=>m.body),
+    guidance:r.messages.filter(m=>['steer','user'].includes(m.kind)||m.kind.startsWith('ask:all:')).map(m=>m.body),
+    discussion:r.messages.filter(m=>m.kind.startsWith('reply:all:')).map(m=>m.body),
     inputs:r.attachments.map(f=>f.path),outputs:r.outputs.map(f=>f.path),
     result:r.result,evidence:r.evidence,feedback:r.feedback
   }));
@@ -60,7 +62,10 @@ function reviewPrompt(db,row){
 
 const pending=`status='completed' AND decision IS NULL AND proposal IS NULL AND supervised_at IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`;
-const eligible=pending+` AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')
+const eligible=pending+` AND gate IS NULL
+  AND NOT EXISTS(SELECT 1 FROM rooms WHERE id=tasks.conversation_id AND paused=1)
+  AND NOT EXISTS(SELECT 1 FROM consultations WHERE task=tasks.id AND stage IN ('queued','working'))
+  AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')
   AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.project_key=tasks.project_key AND t.status='running')`;
 
 export async function reviewDue(db,settings,review=runReviewer,now=Date.now()){
@@ -83,7 +88,10 @@ export async function reviewDue(db,settings,review=runReviewer,now=Date.now()){
         AND ${eligible} AND finished<=?`).run(process.pid,row.id,cutoff);
       if(!claim.changes)continue;
       try{
-        ({kind,evidence}=await evaluateReview(db,row,{assistant,settings,project,mode:'read-only'},review));
+        let tokens;
+        const usage=n=>{if(Number.isSafeInteger(n)&&n>0)tokens=n;};
+        ({kind,evidence}=await evaluateReview(db,row,{assistant,settings,project,mode:'read-only',usage},review));
+        if(tokens)db.prepare('UPDATE tasks SET tokens=coalesce(tokens,0)+? WHERE id=?').run(tokens,row.id);
       }catch{
         evidence='无法读取完整的桥接记录，请回到原会话核对材料。';
       }

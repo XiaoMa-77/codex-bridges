@@ -24,6 +24,7 @@ export function openStore(stateDir) {
     for (const [name, type] of Object.entries({
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
+      workflow:"TEXT DEFAULT 'fast'", gate:'TEXT', tokens:'INTEGER', versions:'TEXT',
       supervised_at:'INTEGER', reviewer_pid:'INTEGER', proposal: 'TEXT', criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
       reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT', assignment: 'TEXT',
     })) {
@@ -32,6 +33,17 @@ export function openStore(stateDir) {
     // Pre-upgrade history has no supervisor and must not appear as outstanding work.
     if (!columns.has('decision')) db.exec("UPDATE tasks SET decision='untracked' WHERE status='completed'");
     db.exec(`
+      CREATE TABLE IF NOT EXISTS rooms (
+        id TEXT PRIMARY KEY, paused INTEGER DEFAULT 0, pinned INTEGER DEFAULT 0, starred INTEGER DEFAULT 0,
+        archived INTEGER DEFAULT 0, budget INTEGER DEFAULT 0, warning INTEGER DEFAULT 80, rounds INTEGER DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS preferences (project TEXT PRIMARY KEY, workflow TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS consultations (
+        id TEXT PRIMARY KEY, task TEXT NOT NULL, recipient TEXT NOT NULL, question TEXT NOT NULL,
+        stage TEXT NOT NULL, owner INTEGER, created INTEGER NOT NULL, planning INTEGER DEFAULT 0, activity TEXT
+      );
+      CREATE INDEX IF NOT EXISTS consult_task ON consultations(task,stage);
+      CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY,task TEXT NOT NULL,files TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS messages (
         task_id TEXT NOT NULL REFERENCES tasks(id), kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
       );
@@ -92,10 +104,31 @@ export function recordReview(db, id, review) {
   if (!changed.changes) throw new Error('Review requires the latest completed, unreviewed round. Reload codex_recent.');
 }
 
+// Pause an automatic loop before reserving another turn. Explicit human feedback is separate.
+export function guardDispatch(db,conversation){
+  const prefs=db.prepare('SELECT * FROM rooms WHERE id=?').get(conversation);
+  if(prefs?.paused)throw Error('协作已暂停，请先在监看页继续。');
+  const recent=db.prepare('SELECT id,result,versions FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 3').all(conversation);
+  if(!recent.length)return;
+  const id=recent[0].id;
+  if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='control' AND body='已恢复协作。'").get(id))return;
+  const normalized=text=>text?.replace(/\s/g,'').toLowerCase();
+  const repeat=recent.length===3&&recent[0].result&&recent.every(t=>normalized(t.result)===normalized(recent[0].result)&&!JSON.parse(t.versions||'null')?.files?.length);
+  const totals=db.prepare('SELECT sum(tokens) tokens,count(*) turns FROM tasks WHERE conversation_id=?').get(conversation);
+  const reason=repeat?'连续三轮结论相同且未记录文件进展':prefs?.budget&&totals.tokens>=prefs.budget?'已达到本会话 Token 预算':
+    prefs?.rounds&&totals.turns>=prefs.rounds?'已达到任务轮次上限':null;
+  if(!reason)return;
+  db.prepare('INSERT INTO rooms(id,paused) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET paused=1').run(conversation);
+  db.prepare("INSERT INTO messages VALUES(?,'control',?,?)").run(id,reason+'，已暂停自动派单。点击继续协作可放行下一轮。',Date.now());
+  throw Error(reason+'。等待用户选择继续协作。');
+}
+
 // A rejected review and its replacement round must either both commit or both roll back.
 export function reserveTask(db, job, prompt, review, prepareDelivery) {
   db.exec('BEGIN IMMEDIATE');
   try {
+    const pref=db.prepare('SELECT * FROM rooms WHERE id=?').get(job.conversation);
+    if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
     if (review) recordReview(db, review.id, review);
     const now = Date.now();
     db.prepare(`INSERT INTO tasks
@@ -105,7 +138,9 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
       .run(job.id, job.conversation, job.project, job.key, job.mode, job.owner, now,
         prompt.trim().replace(/\s+/g, ' ').slice(0, 160), now, job.criteria, review?.id ?? null,
         job.requestId, job.requestHash, prompt, job.worker ?? 'codex', JSON.stringify(job.files??[]),job.sourceId??null,process.pid);
-    db.prepare('UPDATE tasks SET supervised_at=? WHERE id=?').run(now,job.id);
+    const workflow=job.workflow||'fast';
+    const gate=workflow==='strict'?'authorize':['plan','independent'].includes(workflow)?'plan':null;
+    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=? WHERE id=?').run(now,workflow,gate,job.id);
     if(job.inboxId){
       prepareDelivery();
       settleDelivery(db,job.inboxId,job.id);
@@ -124,6 +159,8 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
 export function checkReview(db,row){
   if(db.prepare("SELECT 1 FROM tasks WHERE project_key=? AND status='running'").get(row.project_key))
     throw Error('项目有其他任务正在运行，请稍后复核。');
+  if(row.gate || db.prepare("SELECT 1 FROM consultations WHERE task=? AND stage IN ('queued','working')").get(row.id))
+    throw Error('请先完成阶段确认或等待讨论结束。');
   verifyFiles(db,row);
 }
 
@@ -205,7 +242,7 @@ export function cleanExpired(db) {
   const cutoff=Date.now()-90000;
   for(const row of db.prepare("SELECT id,executor_pid FROM tasks WHERE status='running' AND updated<?").all(cutoff)){
     if(alive(row.executor_pid))continue;
-    db.prepare(`UPDATE tasks SET status='failed', finished=?, error='Executor stopped before the result was recorded. Submit a new task to retry.'
+    db.prepare(`UPDATE tasks SET status='failed', gate=NULL, finished=?, error='Executor stopped before the result was recorded. Submit a new task to retry.'
       WHERE id=? AND status='running' AND updated<?`).run(Date.now(),row.id,cutoff);
   }
 }
