@@ -12,7 +12,7 @@
 
 ### 使用安装向导
 
-完整解压 ZIP，双击根目录的 `Install-Full.cmd`（仅需网页监看时使用 `Install.cmd`）。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.md#第一次使用-antigravity-派单)检查连接，无需重复运行下面的安装命令。
+完整解压 ZIP，双击根目录的 `Install-Full.cmd`（仅需网页监看时使用 `Install.cmd`）。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.zh-CN.md#第一次使用-antigravity-派单)检查连接，无需重复运行下面的安装命令。
 
 ### 使用命令行
 
@@ -54,7 +54,7 @@ Set-Location .\codex-bridges
 
 - `-OpenMonitor` 表示新派单时自动打开浏览器监看页。全新安装省略它时默认手动打开。以后升级时省略会保留之前的选择。
 - 看到 `Registered codex_bridge` 后，核对 `Allowed projects` 和 `Codex`，确认它们指向预期的目录与可执行文件。
-- 在 Antigravity 刷新 MCP 和技能或开启新会话。按[首页的两步检查](../README.md#第一次使用-antigravity-派单)先查询历史，再执行只读任务。只在已授权项目中派单。
+- 在 Antigravity 刷新 MCP 和技能或开启新会话。按[首页的两步检查](../README.zh-CN.md#第一次使用-antigravity-派单)先查询历史，再执行只读任务。只在已授权项目中派单。
 - 用 `-ConfigPath` 可以指定其他 Antigravity MCP 配置文件。技能和钩子将装到该配置文件所在目录。执行模块和数据库仍由本机 Windows 用户共享。
 
 ## 调整允许的项目目录

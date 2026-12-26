@@ -1,170 +1,104 @@
-<p align="center"><img src="monitor/brand.svg" alt="Codex Bridges — The Span" width="112"></p>
+<p align="center"><img src="monitor/brand.svg" width="100" alt="Codex Bridges"></p>
+<h1 align="center">Codex Bridges</h1>
+<p align="center"><strong>One AI builds. Another checks. You decide.</strong></p>
+<p align="center">Connect OpenAI Codex and Google Antigravity in a local, human-supervised coding workflow on Windows.</p>
+<p align="center"><a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">Download for Windows</a> · <a href="#quick-start">Quick start</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">
+  <a href="https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml"><img src="https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest"><img src="https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-0078D6?logo=windows" alt="Windows">
+  <img src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js" alt="Node.js 24+">
+</p>
 
-# Codex Bridges
+![Codex Bridges v3.3.0 collaboration workspace: three-party discussion, independent review and pending human acceptance](docs/images/v3.3/acceptance.png)
 
-[![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges?color=0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
-[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Desktop WebView2](https://img.shields.io/badge/Desktop-WebView2-0078D6)](desktop-host/README.md)
-[![GitHub stars](https://img.shields.io/github/stars/XiaoMa-77/codex-bridges)](https://github.com/XiaoMa-77/codex-bridges/stargazers)
-[![Release downloads](https://img.shields.io/github/downloads/XiaoMa-77/codex-bridges/total)](https://github.com/XiaoMa-77/codex-bridges/releases)
+*Actual v3.3.0 interface with synthetic demo tasks. The interface is currently in Chinese.*
 
-在 Windows 上按需连接 Antigravity 和 Codex。**从哪边发起，就由哪边指挥和复核，最终由你确认验收**。两端共享选定任务的指令、项目文件、执行反馈与验收记录。
+## Why Codex Bridges?
 
-| 发起端 | 在新会话里输入 | 执行端 |
-| --- | --- | --- |
-| Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
-| Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
+A single coding agent can miss its own mistakes. Codex Bridges lets you ask one assistant to implement a task and the other to review it against your acceptance criteria. If review finds a problem, the task can go back for another round. **You retain the final acceptance decision.**
 
-**三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过「协作设置」切换项目模式、管理用量提醒和导出记录。「文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
+- **Two-way delegation:** Start from Codex or Antigravity without switching away from your preferred native client.
+- **Independent review:** Require a separate read-only review of files and results; return feedback for revision.
+- **Human supervision:** Join the shared discussion, choose when work can proceed, and accept only when satisfied.
+- **Local-first:** Uses your own signed-in CLIs, authorized project folders and shared local task database. No additional hosted bridge account or API server required.
 
-**快速部署（网页 + 桌面 App）** · [下载最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 中的版本 ZIP，完整解压后双击 `Install-Full.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、.NET Framework 4.8、WebView2 Runtime、已登录的 Codex CLI 和 Antigravity，以及可写的非系统 NTFS 固定盘；双向使用还需要已登录且支持流式输入的 `agy.exe`。仅需要网页时使用 `Install.cmd`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
+## See it in action
 
-桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
+![30-second tour of the v3.3.0 interface with demonstration data](docs/images/v3.3/workflow-tour.gif)
 
-[安装与项目授权](docs/setup.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
+*Illustrative UI walkthrough using demo records, not a live model-run recording.*
 
-## 页面展示
+1. Set your task and acceptance criteria.
+2. Antigravity (or Codex) delegates through MCP.
+3. Codex (or Antigravity) implements the task.
+4. The initiating assistant independently reviews the result.
+5. You accept, or return it for another round.
 
-**三方讨论与人工验收 · 浅色主题**
+The web monitor and native Windows desktop app share the same local service and data. Closing either window does not stop running bridge tasks.
 
-在这个计算器示例中，Antigravity 派单后，你在底部聊天框补充了手机端的测试要求。Codex 回报结果，Antigravity 复核后询问你是否满意。此时任务仍显示 **等你确认**，你可以继续提意见，也可以点击 **确认验收**。
+## What you can do
 
-![三方交流记录，包含用户头像、手机端测试反馈、底部聊天框、确认验收和发送按钮](docs/images/discussion.png)
+| Capability | How it helps |
+| --- | --- |
+| Three-party discussion | Ask either assistant or both; get independent opinions alongside the task. |
+| Live assistant status | See handoff, startup, execution, review and acceptance states. |
+| File version comparison | Compare before/after changes, download versions, or restore individual files with confirmation. |
+| Five workflows | Fast execution, plan first, independent analysis, strict supervision, or read-only discussion. |
+| Attachments | Share up to 8 files per message, 24 MB total, with local archiving and delivery status. |
+| Token and loop guard | Track reported usage and pause further automatic dispatch when a configured limit or repeat guard is reached. |
+| Task center | Search, pin, star, archive and export conversations to Markdown or print/PDF. |
 
-[查看聊天框操作说明](#加入讨论和确认验收) · [查看桌面端宽屏截图](docs/images/desktop-discussion.png) · [品牌图标 SVG](monitor/brand.svg) · [Windows ICO](monitor/brand.ico)
+<p align="center">
+  <img src="docs/images/v3.3/versions.png" width="48%" alt="File version diff">
+  <img src="docs/images/v3.3/settings.png" width="48%" alt="Workflow settings and usage reminders">
+</p>
 
-**执行事件 · 深色主题**
+[Full feature walkthrough (Chinese)](docs/room.md) · [Architecture diagram](docs/images/architecture.png)
 
-切换到「执行事件」可查看文件变更、测试起止时间和退出码。聊天框仍在底部，你可以对照测试结果直接追问。
+## Quick start
 
-![深色执行时间线，展示桌面和移动端测试耗时，以及底部聊天框](docs/images/events-discussion.png)
+**Requirements:** Windows with a writable non-system NTFS fixed drive; PowerShell 7; Node.js 24+; signed-in Codex CLI and Antigravity; a supported signed-in agy.exe for bidirectional delegation. The desktop app also requires .NET Framework 4.8 and Microsoft Edge WebView2 Runtime.
 
-## 完整安装：网页 + 桌面 App
+1. Download the ZIP from the [latest release](https://github.com/XiaoMa-77/codex-bridges/releases/latest), then extract it completely onto a non-system drive.
+2. Run `Install-Full.cmd` and select the project folders you authorize. It installs the bridge, web monitor and native desktop app.
+3. Reopen your AI clients. Open the **Codex Bridges** desktop shortcut, or run `Open-Monitor.cmd` for the browser.
 
-首次使用推荐完整安装。Windows 机器需提前装好 PowerShell 7、Node.js 24+、Codex CLI、Antigravity（双向委派还需 agy.exe），在自己的账号中登录两边软件；桌面 App 需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。至少有一个可写的非系统 NTFS 固定盘。
+No npm install required. For a web-only install, run Install.cmd. See the [full setup guide](docs/setup.md).
 
-1. 从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并解压到非系统盘，也可使用 Git 克隆。
-2. 在解压后的仓库根目录运行：
+### Try a read-only task
 
-    .\Install-Full.cmd
-
-3. 安装向导选择允许访问的项目目录，确认安装。完成后从桌面快捷方式打开 Codex Bridges，或双击 Open-Monitor.cmd 打开浏览器监看。
-4. 重新打开 Antigravity 和 Codex 会话，分别使用 /codex_bridges 与 $codex-bridges 测试。分别调用 `codex_recent` 和 `agy_recent` 检查双向连接，返回空列表也正常；这一步无须消耗模型额度。确认桌面快捷方式和 `Open-Monitor.cmd` 均能打开监看界面。
-
-网页和桌面端共享同一个本机任务数据库，同时打开也不会重复执行任务。若只要网页，仍可运行 Install.cmd；若只为已有桥接补装 App，则运行 Install-Desktop.cmd。
-
-## Windows 独立桌面端
-
-安装基础桥接后，双击 [Install-Desktop.cmd](Install-Desktop.cmd)。安装器生成独立的 CodexBridges.exe 和带正式图标的桌面快捷方式；程序、缓存和下载文件位于非系统盘安装目录。
-
-桌面端使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) 直接复用网页的同一套资源与任务数据库，而不是重写页面。支持窗口缩放、高 DPI、深浅主题、实时交流记录、附件卡片、光标拖尾、聚光和一键关闭特效。关闭窗口不会停止模型任务；监看连接断开时会尝试重新连接。
-
-[桌面端安装及验证说明](desktop-host/README.md)。
-
-**独立桌面端实测（演示任务，宽屏布局）**
-
-![Windows 桌面端同时显示三方讨论、底部聊天框、执行时间线和等待用户确认的验收请求](docs/images/desktop-discussion.png)
-
-## 第一次使用 Antigravity 派单
-
-首次部署请先[准备运行环境](docs/setup.md#准备环境)，完整解压项目，双击 [Install-Full.cmd](Install-Full.cmd) 完整安装（仅网页可选 [Install.cmd](Install.cmd)），按提示选择允许访问的项目目录。已安装的用户可以直接从第 1 步开始。
-
-### 1. 检查连接
-
-在 Antigravity 新建本机会话。即使底部显示 `No Project`，也可以在输入框发送以下整行。
+In **Antigravity**:
 
 ```text
-/codex_bridges 只用 codex_recent 查询最近 5 条任务，列出执行和验收状态。不要派新任务。
+/codex_bridges Use Codex to read the first heading in the current project's README.md, then independently verify it yourself. Do not modify files. Wait for my acceptance.
 ```
 
-**成功信号**是 `codex_recent` 返回列表，空列表也正常。这一步读本地记录，不调用 Codex 模型。历史里有 `failed` 表示某次任务失败，不能据此判断本次连接失败。
-
-### 2. 确认真能派单
-
-选择 `This Computer`，点击 `No Project` 选择一个[已授权的本地项目](docs/setup.md#调整允许的项目目录)。在本仓库或其他根目录有 `README.md` 的项目中试一次只读任务。
+In **Codex**:
 
 ```text
-/codex_bridges 请让 Codex 只读提取当前项目 README.md 的第一个一级标题。你再独立读取原文件核对，提交复核意见并等我确认，告诉我标题和核对结果。不要修改文件。
+$codex-bridges Ask Antigravity to read the first heading in the current project's README.md, then independently verify it yourself. Do not modify files. Wait for my acceptance.
 ```
 
-这一步会使用 Codex 模型。预期看到 `codex_send`、必要时的 `codex_wait` 和最后的 `codex_review`。`completed` 表示这一轮执行结束，**`completed` 和 `accept` 同时出现才表示执行结束且验收通过**。
+Start with a project you explicitly authorized. To test connectivity without spending model tokens, ask Antigravity to call `codex_recent` or Codex to call `agy_recent`, without dispatching a task. An empty history is normal.
 
-### 3. 决定下一条消息由谁处理
+### Ask your AI to deploy it for you
 
-| 在 Antigravity 输入 | 预期行为 |
-| --- | --- |
-| `解释一下刚才那个标题。` | Antigravity 独立回答 |
-| `/codex_bridges 继续刚才的任务，列出 README 的二级标题并逐项核对。` | 尝试复用上次的 Codex 会话 |
-| `/codex_bridges 另开任务，只读检查当前项目有哪些测试。` | 发起独立任务 |
+Copy this into your own AI coding assistant:
 
-斜杠命令是复数 `/codex_bridges`，后面留一个空格。工具列表里的 MCP 服务名是单数 `codex_bridge`。不需要另开桌面工具、手抄任务 ID 或更换 Antigravity 模型。
+> Help me install and verify Codex Bridges on my Windows PC from https://github.com/XiaoMa-77/codex-bridges/releases/latest. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
 
-## 加入讨论和确认验收
+## How it works
 
-在桌面端或浏览器中，选中会话，在中间对话区底部输入意见。Enter 发送，Shift + Enter 换行。执行中的消息会发给执行方，执行结束后继续发消息会在同一会话开启下一轮，沿用原有权限。指挥方可从 `userMessages` 获取消息。
+![Codex Bridges architecture](docs/images/architecture.png)
 
-**继续讨论**　输入修改意见后，「确认验收」会变灰。点击「发送」即可继续同一会话，原来的验收请求随即失效。
+The MCP bridge starts on demand and routes delegation through native local CLI execution. Task records and review evidence live in a local SQLite database. Only selected bridge messages and attachments are shared; unrelated private native-chat histories are not synchronized. Token tracking is limited to usage explicitly reported by the assistants. Model execution and review use your existing accounts' quotas.
 
-![深色聊天框特写，输入横屏测试要求后，确认验收变灰，发送按钮可用](docs/images/composer.png)
+See [technical documentation in Chinese](README.zh-CN.md#后端与接口), [setup](docs/setup.md), [usage](docs/usage.md), [troubleshooting](docs/troubleshooting.md), and [desktop host](desktop-host/README.md).
 
-**通过本轮**　收到验收请求后，点击「确认验收」，或在桥接聊天框单独输入「行」「可以了」「验收通过」等明确答复。输入这些答复时，按钮会显示「发送并验收」。确认仅对当前轮生效，未回复时不会自动通过。
+## Contributing
 
-**指挥方没有继续跟进时**，本机监看服务会在等待 2 分钟后，尝试用同一助手的 CLI 新开只读会话复核一次。该操作会使用模型额度，结果标记为「自动复核」。旧版遗留的待复核任务可在「任务进度」里手动请求复核。[查看复核条件与断线恢复](docs/usage.md#断开后怎样继续)
+Codex Bridges is open source under the [MIT license](LICENSE). If a supervised two-agent workflow is useful to you, a GitHub star helps other developers discover it. Issues and reproducible feedback are welcome.
 
-## 实时监看
-
-**双击 [Open-Monitor.cmd](Open-Monitor.cmd)**，默认浏览器会打开本机协作页面。也可以在安装时加 `-OpenMonitor`，让新派单自动打开。已安装旧版本的用户请先[更新本机副本](docs/setup.md#更新与停用)。
-
-| 想看什么 | 到哪里看 |
-| --- | --- |
-| Antigravity 下发了什么，Codex 回了什么 | 左侧选会话，中间看「交流记录」 |
-| 正在执行什么，命令是否成功 | 切换「执行事件」，查看状态、退出码和变更路径 |
-| 为什么退回，改完有没有通过 | 同一会话中按轮次查看验收证据、修改要求和返工结果 |
-| 任务用的模型、权限、耗时和验收条件 | 右侧详情，小窗口下在交流记录下方 |
-| Codex 原生对话 | 会话建立后点「在 Codex 打开」，由 Windows 交给已注册的 Codex 应用 |
-
-在监看页按 `/` 搜索会话，按 `T` 切换明暗主题，按 `P` 暂停或恢复刷新。暂停刷新不会中断任务。
-
-页面约每秒检查一次本机记录。它显示**经过桥接的指令和反馈**，不包含助手内部推理、完整终端输出或 Antigravity 私有聊天。旧记录可能只剩派单摘要。原生窗口的实时同步取决于 Codex 客户端，持续监看请使用本页。[了解刷新、隐私和原生跳转](docs/usage.md#使用实时监看页)。
-
-## 常用入口
-
-- [写一条可验收的任务，允许改代码或只读分析](docs/usage.md#让任务可以验收)
-- [查看进度、补充要求、停止或找回任务](docs/usage.md#执行中如何干预)
-- [理解 failed、incomplete、pending 和 revise](docs/usage.md#如何读任务记录)
-- [添加第二个项目，保留原有授权](docs/setup.md#调整允许的项目目录)
-- [排查命令不显示、目录不允许、额度耗尽、连接中断](docs/troubleshooting.md)
-
-## 后端与接口
-
-![Codex Bridges 系统架构：双向任务派发、原生执行、任务档案和网页与桌面端统一监看](docs/images/architecture.png)
-
-[查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](monitor/LICENSE-lobe-icons.txt)。
-
-[技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行、投递和验收记录。[后台复核](supervision.mjs)处理等待过久的复核请求。[协议定义](protocol.mjs)列出完整参数。
-
-从 Codex 发起时，[Codex 技能](codex-client/codex-bridges/SKILL.md)使用对应的 `agy_` 工具。`agy_steer` 在当前原生轮次结束后续接。两个方向的 `send` 和 `steer` 都支持 `attachments` 和 `context`。
-
-| 工具 | 用法 |
-| --- | --- |
-| `codex_send` | 新任务传 `projectDir` 和 `prompt`。建议附 `criteria` 与唯一 `requestId`。继续时传 `conversationId`，按本次任务重新选择权限。 |
-| `codex_wait` | 用 `taskId` 读取状态、进度、结果或错误。一次等待结束后，任务仍可能处于 `running`。 |
-| `codex_recent` | 按确切的 `projectDir` 或 `conversationId` 筛选。默认返回 12 条，`limit` 允许 1 至 60。`pendingOnly` 只看运行中或最新待验收轮次。 |
-| `codex_steer` | `canSteer=true` 时，用 `taskId` 和 `prompt` 补充要求。确认收到后仍需核实效果。 |
-| `codex_interrupt` | 请求停止当前执行器管理的任务，随后用 `codex_wait` 确认终态。 |
-| `codex_review` | 提交 `taskId`、`decision` 和 `evidence`。`revise` 还需要 `feedback`，会自动返回新的返工任务。 |
-
-在仓库根目录执行 `node --test` 可运行离线测试，覆盖选择检查、按需启动、模拟执行、验收返工和数据一致性。测试使用临时目录，不消耗模型额度。
-
-### 监看动效
-
-支持跟随光标的卡片聚光、短暂拖尾、按钮点击光环；右上角星形按钮可关闭装饰效果，遵循系统减少动态效果设置。拖尾只在移动时绘制，固定池复用，不持续占用刷新循环。默认非系统 NTFS 盘安装与存储，详见[安装说明](docs/setup.md)。
-
-## 开源与社区
-
-本项目按 [MIT License](LICENSE) 开源。欢迎通过 [Issue](https://github.com/XiaoMa-77/codex-bridges/issues) 反馈问题或提出功能建议。
-
-[贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全政策](SECURITY.md) · [更新日志](CHANGELOG.md)。安全报告和截图请勿包含账号凭据或真实任务资料，桌面 App 不宣称经过商业代码签名。
+[Report an issue](https://github.com/XiaoMa-77/codex-bridges/issues) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
