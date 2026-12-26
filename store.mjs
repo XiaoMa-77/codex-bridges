@@ -37,6 +37,14 @@ export function openStore(stateDir) {
         id TEXT PRIMARY KEY, paused INTEGER DEFAULT 0, pinned INTEGER DEFAULT 0, starred INTEGER DEFAULT 0,
         archived INTEGER DEFAULT 0, budget INTEGER DEFAULT 0, warning INTEGER DEFAULT 80, rounds INTEGER DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS native_sessions (
+        conversation TEXT NOT NULL,assistant TEXT NOT NULL,thread TEXT NOT NULL,role TEXT NOT NULL,
+        removed INTEGER, PRIMARY KEY(conversation,assistant,thread)
+      );
+      CREATE INDEX IF NOT EXISTS native_lookup ON native_sessions(assistant,thread);
+      CREATE TABLE IF NOT EXISTS session_meta (
+        id TEXT PRIMARY KEY,title TEXT,deleted_at INTEGER,receipt TEXT
+      );
       CREATE TABLE IF NOT EXISTS preferences (project TEXT PRIMARY KEY, workflow TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS consultations (
         id TEXT PRIMARY KEY, task TEXT NOT NULL, recipient TEXT NOT NULL, question TEXT NOT NULL,
@@ -63,6 +71,15 @@ export function openStore(stateDir) {
     throw error;
   }
   return db;
+}
+
+export function recordNative(db,conversation,assistant,thread,role){
+  db.prepare('INSERT OR IGNORE INTO native_sessions(conversation,assistant,thread,role) VALUES(?,?,?,?)')
+    .run(conversation,assistant,thread,role);
+}
+
+export function deleted(db,conversation){
+  return !!db.prepare('SELECT 1 FROM session_meta WHERE id=? AND deleted_at IS NOT NULL').get(conversation);
 }
 
 export function reviewState(row) {
@@ -127,6 +144,9 @@ export function guardDispatch(db,conversation){
 export function reserveTask(db, job, prompt, review, prepareDelivery) {
   db.exec('BEGIN IMMEDIATE');
   try {
+    if(deleted(db,job.conversation))throw Error('会话已移至回收站，请先恢复。');
+    if(job.sourceId&&!db.prepare("SELECT 1 FROM tasks WHERE id=? AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)").get(job.sourceId))
+      throw Error('来源会话已删除。');
     const pref=db.prepare('SELECT * FROM rooms WHERE id=?').get(job.conversation);
     if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
     if (review) recordReview(db, review.id, review);
@@ -168,6 +188,7 @@ export function checkReview(db,row){
 export function propose(db,id,kind,evidence){
   const proposal={id:randomUUID(),kind,evidence,at:Date.now()};
   const update=db.prepare(`UPDATE tasks SET proposal=? WHERE id=? AND decision IS NULL AND status='completed'
+    AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)
     AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)
     AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')`);
   db.exec('BEGIN IMMEDIATE');
@@ -195,7 +216,7 @@ export function participate(db,id,{action,text,proposalId,messageId=randomUUID()
     }
     const row=db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision='accept') AND status IN ('running','completed')
       AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`).get(id);
-    if(!row)throw Error('当前轮已结束或已有新一轮，请刷新。');
+    if(!row || deleted(db,row.conversation_id))throw Error('当前轮已结束或已有新一轮，请刷新。');
     if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='inbox'").get(id))
       throw Error('上一条消息正在投递，请稍后发送。');
     const proposal=JSON.parse(row.proposal||'null');

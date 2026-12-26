@@ -26,6 +26,10 @@ test('mentions respect reversed roles, direct discussions and paused rooms',asyn
   assert.equal(route(row(),'@Codex 先别写代码').discuss,true);
   assert.equal(route({...row(),worker:'antigravity'},'@Codex 修改文件').discuss,true);
   assert.equal(route(row(),'@全部 评议').recipient,'all');
+  assert.equal(route(row(),'@Antigravity请给意见').recipient,'antigravity');
+  assert.equal(route(row(),'＠全部先不要动文件').recipient,'all');
+  assert.equal(route(row(),'@Codex先不要动文件').discuss,true);
+  assert.throws(()=>route(row(),'@Antigravtiy 修改文件'),/收件人/);
   configure(db,row(),{field:'paused',value:true});
   assert.throws(()=>queueConsult(db,row(),randomUUID(),'all','ask'),/暂停/);
   configure(db,row(),{field:'paused',value:false});

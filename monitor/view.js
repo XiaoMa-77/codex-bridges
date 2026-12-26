@@ -194,7 +194,7 @@ function protectedNode(node){
 function reconcile(container,rows,render){
   const old=new Map(Array.from(container.children,node=>[node.dataset.key,node]));
   const keep=new Set(rows.map(row=>row.key));
-  if(Array.from(old).some(([key,node])=>!keep.has(key) && protectedNode(node))){
+  if(Array.from(old).some(([key,node])=>!keep.has(key) && protectedNode(node) && (container!==$('list')||!getSelection().isCollapsed))){
     deferred=true;
     return;
   }
@@ -215,7 +215,7 @@ function reconcile(container,rows,render){
       }
     }
     if(node!==cursor){
-      if(node.isConnected && protectedNode(node)){deferred=true;continue;}
+      if(node.isConnected && protectedNode(node) && (container!==$('list')||!getSelection().isCollapsed)){deferred=true;continue;}
       container.insertBefore(node,cursor);
     }
     cursor=node.nextElementSibling;
@@ -239,6 +239,7 @@ function anchor(container){
   };
 }
 function showList(){
+  Room.binCount();
   const search=$('search').value.toLowerCase().trim();
   const byThread=new Map();
   for(const task of data.tasks){
@@ -252,7 +253,7 @@ function showList(){
     counts.all++;
     if(state==='working' || state==='pending')counts[state]++;
     if(filter!=='all' && state!==filter)continue;
-    rows.push({key:'thread:'+task.conversation,id:task.id,state,label:status(task),project:task.project,
+    rows.push({key:'thread:'+task.conversation,id:task.id,state,label:status(task),project:task.project,title:task.title,
       mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
   }
   for(const button of $('filters').children)setText(button.firstElementChild,counts[button.dataset.filter]);
@@ -262,16 +263,23 @@ function showList(){
   reconcile($('list'),rows.length?rows:[{key:'blank'}],(row,node)=>{
     if(row.key==='blank')return node || el('p','blank','没有匹配的会话');
     if(!node){
-      const button=el('button','session');
+      const wrap=el('div','sessionRow'),button=el('button','session'),more=el('button','sessionMore','⋯');
+      more.setAttribute('aria-haspopup','dialog');
       button.append(el('b'),el('small'),el('p'),el('time'));
-      return button;
+      wrap.append(button,more);
+      return wrap;
     }
+    const more=node.lastElementChild;
+    more.dataset.session=row.id;
+    more.title='管理会话';
+    more.setAttribute('aria-label','管理会话 '+(row.title||project(row.project)));
+    node=node.firstElementChild;
     node.dataset.id=row.id;
     node.className='session '+row.state;
     node.setAttribute('aria-current',String(row.selected));
     node.title=row.project+'\n'+(row.first||'');
     const [name,badge,preview,when]=node.children;
-    setText(name,row.mark+project(row.project));
+    setText(name,row.mark+(row.title||project(row.project)));
     setText(badge,row.label);
     setText(preview,row.first?.replaceAll(row.project,'当前项目').replace(/(当前项目目录|当前项目)\s*当前项目/g,'当前项目')||date(row.created));
     setText(when,date(row.created)+'  '+clock(row.created).slice(0,5));
@@ -830,9 +838,9 @@ function draw(){
   $('empty').hidden=!!round;
   $('workspace').hidden=!round;
   showList();
-  if(!round){viewKey='';return;}
+  if(!round){viewKey='';feed.replaceChildren();editing=undefined;input.value='';return;}
   const task=data.tasks.find(task=>task.id===data.selected);
-  setText($('title'),project(task.project));
+  setText($('title'),task.title||project(task.project));
   setText($('path'),task.project);
   $('path').title=task.project;
   $('native').hidden=!round.thread;
@@ -939,6 +947,8 @@ function selectTask(id){
   pause(false);
 }
 $('list').onclick=event=>{
+  const more=event.target.closest('button[data-session]');
+  if(more)return Room.manage(more);
   const button=event.target.closest('button[data-id]');
   if(button)selectTask(button.dataset.id);
 };
@@ -968,6 +978,7 @@ wide.addEventListener('change',()=>{
   if(wide.matches){$('chat').click();timeline(true);}
 });
 document.addEventListener('keydown',event=>{
+  if(document.querySelector('dialog[open]'))return;
   if(event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat)return;
   const key=event.key.toLowerCase();
   if(key==='escape'){

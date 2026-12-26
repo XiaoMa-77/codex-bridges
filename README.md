@@ -55,6 +55,8 @@ The web monitor and native Windows desktop app share the same local service and 
   <img src="docs/images/v3.3/settings.png" width="48%" alt="Workflow settings and usage reminders">
 </p>
 
+**Session management (source build)** · Use the sidebar ⋯ menu to rename, pin, star, archive or move a conversation to Trash. Permanent deletion defaults to local bridge data only. Select individual linked native sessions to remove those as well. Project files stay in place.
+
 [Full feature walkthrough (Chinese)](docs/room.md) · [Architecture diagram](docs/images/architecture.png)
 
 ## Quick start

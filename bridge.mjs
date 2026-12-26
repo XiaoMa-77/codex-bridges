@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openStore, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
+import { openStore, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
@@ -48,7 +48,7 @@ function taskId(value) {
 
 function readTask(id) {
   const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
-  if (!row) throw new Error('Unknown taskId. Use the ID returned by codex_send.');
+  if (!row||deleted(db,row.conversation_id)) throw new Error('Unknown taskId. Use the ID returned by codex_send.');
   if (!roots.some(root => inside(root, row.project))) throw new Error('Task is outside the configured project roots.');
   return row;
 }
@@ -544,7 +544,8 @@ async function recent(args) {
   cleanExpired(db);
   const rows = db.prepare(`SELECT id, proposal, reviewer_pid, worker, workflow, gate, tokens, source_id, conversation_id, project, mode, status, phase, updated, created, preview,
       request_id, decision, parent_id, model FROM tasks
-    WHERE (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
+    WHERE conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)
+      AND (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
       AND (?=0 OR status='running' OR (status='completed' AND decision IS NULL AND
           NOT EXISTS (SELECT 1 FROM tasks later WHERE later.conversation_id=tasks.conversation_id AND later.rowid>tasks.rowid)))
     ORDER BY (status='running') DESC, COALESCE(created, updated) DESC, rowid DESC`)

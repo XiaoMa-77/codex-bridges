@@ -11,11 +11,12 @@ import {configure,route,stageFiles,consultNext,queueConsult,uploadDir} from './f
 import {versionInfo,restoreVersion,fingerprint} from './versions.mjs';
 import { reviewDue, reviewDelay, runReviewer } from './supervision.mjs';
 import { idPattern } from './protocol.mjs';
-import { cleanExpired, openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
+import {manageSession,nativeTargets,previewPurge,purgeSession} from './recycle.mjs';
+import { deleted, cleanExpired, openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
 
 const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','../forum.mjs','../versions.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -29,7 +30,8 @@ const inside = (root, path) => {
 
 export function snapshot(db, roots, requested, search='') {
   const tasks = [];
-  const visible=new Map();
+  const visible=new Map(),trash=new Map();
+  const meta=new Map(db.prepare('SELECT * FROM session_meta').all().map(m=>[m.id,m]));
   const getRoom=db.prepare('SELECT * FROM rooms WHERE id=?');
   const match=search&&db.prepare(`SELECT 1 FROM tasks t WHERE t.conversation_id=? AND (
     instr(lower(printf('%s %s %s %s %s %s %s %s',project,preview,assignment,result,criteria,proposal,evidence,feedback)),?) OR
@@ -39,13 +41,22 @@ export function snapshot(db, roots, requested, search='') {
   for (const row of query.iterate()) {
     if (!visible.has(row.project))visible.set(row.project,roots.some(root=>inside(root,row.project)));
     if (!visible.get(row.project)) continue;
-    if(match&&!hits.has(row.conversation_id))hits.set(row.conversation_id,!!match.get(row.conversation_id,search,search));
-    tasks.push({id:row.id,room:getRoom.get(row.conversation_id),gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
+    const info=meta.get(row.conversation_id);
+    if(info?.deleted_at){
+      if(!trash.has(info.id))trash.set(info.id,{id:row.id,conversation:info.id,project:row.project,title:info.title,
+        preview:row.preview,at:info.deleted_at,receipt:info.receipt,count:0,native:nativeTargets(db,info.id)});
+      const entry=trash.get(info.id);
+      entry.count++;entry.preview=row.preview;
+      continue;
+    }
+    if(match&&!hits.has(row.conversation_id))hits.set(row.conversation_id,!!(info?.title?.toLowerCase().includes(search)||match.get(row.conversation_id,search,search)));
+    tasks.push({id:row.id,title:info?.title,room:getRoom.get(row.conversation_id),gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
       status:row.status, review:reviewState(row), needsInput:JSON.parse(row.proposal||'null')?.kind==='blocked',
       reviewing:!!row.reviewer_pid && !row.proposal && !row.decision, created:row.created ?? row.updated});
   }
   const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running'&&!t.room?.archived) ?? tasks.find(t=>!t.room?.archived) ?? tasks[0];
-  if (!selected) return { tasks, rounds:[] };
+  const hidden=trash.size?{trash:[...trash.values()].sort((a,b)=>b.at-a.at)}:{};
+  if (!selected) return { tasks, rounds:[],...hidden };
   const hasLog = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get();
   const messages = hasLog && db.prepare('SELECT m.rowid AS seq,at,kind,body,d.request FROM messages m LEFT JOIN deliveries d ON d.message=m.rowid WHERE task_id=? ORDER BY m.rowid');
   const rounds = db.prepare('SELECT t.*,c.thread_id FROM tasks t LEFT JOIN conversations c ON c.id=t.conversation_id WHERE t.conversation_id=? ORDER BY t.rowid')
@@ -65,7 +76,7 @@ export function snapshot(db, roots, requested, search='') {
       error:r.error, evidence:r.evidence, feedback:r.feedback, activity:JSON.parse(r.activity || '[]'),
       thread:r.worker!=='antigravity' && idPattern.test(r.thread_id) ? r.thread_id : null,
     }));
-  return { tasks, rounds, selected:selected.id };
+  return { tasks, rounds, selected:selected.id,...hidden };
 }
 
 // Forward only an authenticated, persisted user message. No arbitrary tool or executable from HTTP.
@@ -144,6 +155,11 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
         if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
         try{
           const replyTask=()=>reply(200,JSON.stringify({taskId:row.id}));
+          if(input.action==='previewPurge')return reply(200,JSON.stringify(await previewPurge(db,state,row,input.receipt)));
+          if(input.action==='purge')return reply(200,JSON.stringify(await purgeSession(db,settings,row,input)));
+          if(['rename','trash','recover'].includes(input.action))
+            return reply(200,JSON.stringify(manageSession(db,state,row,input)));
+          if(deleted(db,row.conversation_id))return reply(404,'{}');
           if(input.action==='configure'){configure(db,row,input);return replyTask();}
           if(input.action==='version'){
             const {file}=versionInfo(state,row,input.index,input.side);
@@ -196,6 +212,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
         if(!idPattern.test(id))return reply(404,'{}');
         const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
         if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
+        if(deleted(db,row.conversation_id))return reply(404,'{}');
         if(['before','after'].includes(section)){
           const {path,file}=versionInfo(state,row,Number(index),section);
           if(!file[section])return reply(404,'{}');
@@ -238,7 +255,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
       const current=config(),allowed=p=>current.roots.some(root=>inside(root,p));
       if(Date.now()-lastScan>5000){
         lastScan=Date.now();
-        for(const row of db.prepare("SELECT * FROM tasks WHERE decision IS NULL AND status='completed' AND proposal IS NOT NULL").all()){
+        for(const row of db.prepare("SELECT * FROM tasks WHERE decision IS NULL AND status='completed' AND proposal IS NOT NULL AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)").all()){
           if(!allowed(row.project)||JSON.parse(row.proposal).kind!=='ready')continue;
           try{verifyFiles(db,row);}catch(error){
             const blocked={kind:'blocked',id:randomBytes(16).toString('hex'),evidence:error.message,at:Date.now()};

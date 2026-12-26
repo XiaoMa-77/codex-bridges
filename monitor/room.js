@@ -80,7 +80,7 @@ const Room=(()=>{
   }
   function composer(r){
     const list=staged.get(r.id)||[];
-    const match=input.value.match(/^@(Codex|Antigravity|全部|所有人|all)(?=[\s，,:：]|$)/i);
+    const match=input.value.match(/^[@＠](Codex|Antigravity|全部|所有人|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
     const who=match?.[1].toLowerCase();
     $('recipient').value=match?'@'+(names[who]||'全部')+' ':'';
     $('recipient').options[0].textContent=names[r.worker]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
@@ -252,7 +252,165 @@ const Room=(()=>{
     if(!list.children.length)list.append(el('p','','暂无可比对的变更。启用新版后，写入任务会自动记录文件版本。'));
     $('filesDialog').showModal();
   }
+  let menuTask,undoTimer,undoTarget;
+  function binCount(){
+    setText($('binCount'),data.trash?.length||0);
+  }
+  function manage(button){
+    const t=data.tasks.find(t=>t.id===button.dataset.session);
+    if(!t)return;
+    menuTask=t;
+    const menu=$('sessionMenu');
+    setText($('menuTitle'),t.title||project(t.project));
+    for(const [key,label] of Object.entries({pinned:'置顶',starred:'收藏',archived:'归档'}))
+      setText(menu.querySelector('[data-session-action='+key+']'),(t.room?.[key]?'取消':'')+label);
+    const del=menu.querySelector('[data-session-action=trash]');
+    del.disabled=t.status==='running'||t.reviewing;
+    del.title=del.disabled?'请等执行或复核结束后再删除':'';
+    menu.showModal();
+    const rect=button.getBoundingClientRect();
+    menu.style.left=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,rect.right-menu.offsetWidth))+'px';
+    menu.style.top=Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,rect.bottom+4))+'px';
+  }
+  function refreshSessions(){
+    generation++;etag='';
+    if(paused)pause(false);
+    else poll();
+  }
+  async function recover(t){
+    try{
+      await post('recover',{receipt:t.receipt},t.id);
+      $('recycle').close();
+      if(undoTarget?.receipt===t.receipt)$('undoBar').hidden=true;
+      $('collection').value='all';
+      $('search').value='';
+      filter='all';choose($('filters').firstElementChild);
+      selectTask(t.id);toast('已恢复会话');
+    }catch(e){
+      if($('recycle').open)$('discarded').prepend(el('p','danger',e.message));
+      else toast(e.message);
+    }
+  }
+  function confirmSession(t,action){
+    const dlg=$('sessionConfirm'),field=$('sessionText'),submit=$('sessionSubmit');
+    const rename=action==='rename',purge=action==='purge';
+    setText($('sessionPrompt'),rename?'重命名会话':purge?'彻底删除这条会话？':'移到回收站？');
+    setText($('sessionName'),t.title||project(t.project));
+    setText($('sessionPreview'),[date(t.created||t.at),clock(t.created||t.at),t.preview||t.project].join('  '));
+    const choices=$('nativeChoices');
+    $('nativeOptions').hidden=!purge;
+    choices.replaceChildren();
+    if(purge)for(const [agent,name] of [['codex','Codex'],['antigravity','Antigravity']]){
+      const links=(t.native||[]).filter(n=>n.assistant===agent);
+      if(!links.length)choices.append(el('small','',name+' · 未记录可核对的会话 ID，保留原对话'));
+      for(const link of links){
+        const label=el('label'),check=el('input');
+        check.type='checkbox';check.value=agent+':'+link.thread;
+        check.disabled=!!(link.shared||link.removed);
+        const role=({worker:'执行',discussion:'讨论',review:'复核'})[link.role]||'关联';
+        const info=el('span','',name+' · '+role+'会话'+(link.removed?'（已删除）':link.shared?'（其他会话也在使用）':''));
+        info.append(el('code','',link.thread));
+        label.append(check,info);choices.append(label);
+      }
+    }
+    const selected=()=>Array.from(choices.querySelectorAll('input:checked'),box=>box.value);
+    setText($('sessionInfo'),rename?'最多 80 个字符，留空恢复项目名称。':purge?
+      '请核对下方范围并输入“删除”。操作不可撤销，项目源文件和独立备份不受影响。':
+      '整条会话将从列表和最近任务中移除，停止自动复核。项目文件不会被删除，两端原生对话都会保留。之后可在回收站恢复，或选择同步删除范围。');
+    field.hidden=action==='trash';
+    field.value=rename?t.title||'':'';
+    field.placeholder=rename?project(t.project):'删除';
+    setText($('sessionError'),'');
+    submit.classList.toggle('danger',!rename);
+    setText(submit,rename?'保存':purge?'仅删除桥接记录':'移到回收站');
+    choices.onchange=()=>{
+      field.value='';submit.disabled=true;
+      setText(submit,selected().length?'同时删除 '+selected().length+' 条原生会话':'仅删除桥接记录');
+    };
+    submit.disabled=purge;
+    let ready=!purge;
+    const validate=()=>{submit.disabled=purge&&(!ready||field.value!=='删除');};
+    field.oninput=validate;
+    if(purge){
+      const summary=$('purgeInfo');
+      setText(summary,'正在核对删除范围…');
+      post('previewPurge',{receipt:t.receipt},t.id).then(({bytes,files,partial})=>{
+        if(field.oninput!==validate)return;
+        const size=bytes<1024?bytes+' B':bytes<1048576?(bytes/1024).toFixed(1)+' KiB':(bytes/1048576).toFixed(1)+' MiB';
+        setText(summary,t.count+' 轮 · '+(partial?'已统计部分文件，至少 ':'')+files+' 个归档文件 · '+size+'（不含原生对话）');
+        ready=true;validate();
+      }).catch(e=>{
+        if(field.oninput===validate)setText(summary,e.message);
+      });
+    }
+    let processing=false;
+    dlg.oncancel=e=>{if(processing)e.preventDefault();};
+    const cancel=dlg.querySelector('[data-close]');
+    cancel.disabled=false;
+    $('sessionForm').onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled||purge&&(!ready||field.value!=='删除'))return;
+      if(processing)return;
+      processing=true;
+      submit.disabled=cancel.disabled=true;
+      const native=selected();
+      $('nativeOptions').disabled=true;
+      if(purge)setText($('sessionError'),'正在清理选中的记录…');
+      try{
+        const result=await post(action,{receipt:t.receipt,title:field.value.trim(),native,confirmation:field.value},t.id);
+        dlg.close();
+        if(action==='trash'){
+          if(data.rounds.some(r=>r.id===t.id)||requested===t.id)requested='';
+          undoTarget={id:result.taskId,receipt:result.receipt};
+          clearTimeout(undoTimer);$('undoBar').hidden=false;
+          undoTimer=setTimeout(()=>{$('undoBar').hidden=true;},8000);
+        }else if(purge){
+          $('recycle').close();
+          for(const id of result.removed){staged.delete(id);saveDraft(id,'');}
+          if(undoTarget?.receipt===t.receipt)$('undoBar').hidden=true;
+          toast(result.warning||(native.length?'已清理桥接记录和选中的原生会话':'已删除桥接记录，未额外删除原生会话'));
+        }
+        refreshSessions();
+      }catch(error){
+        setText($('sessionError'),error.message);
+        submit.disabled=purge;
+        if(purge){
+          ready=false;field.value='';refreshSessions();
+          setText($('purgeInfo'),'请取消并重新打开删除窗口，核对最新状态。');
+        }
+      }finally{
+        processing=false;cancel.disabled=false;$('nativeOptions').disabled=false;
+      }
+    };
+    dlg.showModal();
+    if(!field.hidden)field.select();
+  }
+  function showBin(){
+    const list=$('discarded');list.replaceChildren();
+    if(!data?.trash?.length)list.append(el('p','blank','回收站是空的'));
+    for(const t of data?.trash||[]){
+      const entry=el('section'),buttons=el('div','buttons');
+      const restore=el('button','','恢复'),purge=el('button','danger','彻底删除');
+      if(t.native?.some(n=>n.removed)){restore.disabled=true;restore.title='部分原生会话已删除';}
+      restore.onclick=()=>recover(t);
+      purge.onclick=()=>confirmSession(data.trash?.find(item=>item.id===t.id)||t,'purge');
+      buttons.append(restore,purge);
+      entry.append(el('strong','',t.title||project(t.project)),el('small','',t.count+' 轮 · '+new Date(t.at).toLocaleString()),el('p','',t.preview||t.project),buttons);
+      list.append(entry);
+    }
+    $('recycle').showModal();
+  }
   document.addEventListener('DOMContentLoaded',()=>{
+    $('sessionMenu').onclick=async e=>{
+      const action=e.target.dataset.sessionAction,t=menuTask;
+      if(e.target===$('sessionMenu')||action)$('sessionMenu').close();
+      if(!action)return;
+      if(['rename','trash'].includes(action))return confirmSession(t,action);
+      try{await post('configure',{field:action,value:!t.room?.[action]},t.id);refreshSessions();}
+      catch(error){toast(error.message);}
+    };
+    $('openBin').onclick=showBin;
+    $('undoDelete').onclick=()=>recover(undoTarget);
     $('collection').onchange=()=>showList();
     $('versionsBtn').onclick=openVersions;
     $('roomBtn').onclick=()=>{
@@ -280,7 +438,7 @@ const Room=(()=>{
     $('gate').onclick=()=>configure('gate',current().gate);
     $('hold').onclick=()=>configure('paused',!room().paused);
     $('recipient').onchange=()=>{
-      input.value=$('recipient').value+input.value.replace(/^@(Codex|Antigravity|全部|所有人|all)(?:\s+|[，,:：]\s*|$)/i,'');
+      input.value=$('recipient').value+input.value.replace(/^[@＠](Codex|Antigravity|全部|所有人|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i,'');
       input.dispatchEvent(new Event('input'));input.focus();
     };
     $('attachFile').onclick=()=>$('pick').click();
@@ -305,5 +463,5 @@ const Room=(()=>{
     $('pdf').onclick=()=>{$('printLog').textContent=transcript();$('controls').close();window.print();};
     window.addEventListener('beforeprint',()=>{if(current())$('printLog').textContent=transcript();});
   });
-  return {include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
+  return {manage,binCount,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
 })();
