@@ -365,8 +365,11 @@ function chatRows(rounds){
       attach(round.outputs.map((file,index)=>({...file,index})),'outputs');
     }
     if(round.error || round.status==='interrupted')add('error','桥接',status(round),round.error||'任务已停止，已写入的文件会保留。',round.finished);
-    if(round.proposal)add('proposal',lead,(round.proposal.source==='cli'?'自动复核 · ':'')+(round.proposal.kind==='ready'?'申请验收':'需要你的意见'),round.proposal.evidence+
+    if(round.proposal){
+      add('proposal',lead,(round.proposal.source==='cli'?'自动复核 · ':'')+(round.proposal.kind==='ready'?'申请验收':'需要你的意见'),round.proposal.evidence+
       (round.review==='awaiting_user'?'\n\n'+(round.proposal.kind==='ready'?'你觉得可以验收了吗？':'接下来你希望怎么处理？'):''),round.proposal.at);
+      rows.at(-1).proposalId=round.proposal.id;
+    }
     for(const show of later)show();
     if(round.evidence && !round.proposal && round.evidence!=='用户提出了新的讨论意见。')add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
     if(round.status==='running' && !round.live && !round.messages.length)rows.push({key:round.id+':waiting',text:'正在等待 '+worker+' 返回进度…'});
@@ -409,6 +412,7 @@ function renderRow(row,node,previous){
     entry.append(avatar,head,body,el('button','expand'));
     return entry;
   }
+  if(row.proposalId)node.dataset.proposalId=row.proposalId;
   const kind=row.role;
   node.className='entry '+kind+(row.continuation?' continuation':'')+(row.label==='实时输出'?' streaming':'');
   const [avatar,head,body,toggle]=node.children;
@@ -675,30 +679,69 @@ function criteria(round){
 const drafts=new Map();
 new ResizeObserver(()=>{feed.parentElement.style.setProperty('--composer-height',$('composer').offsetHeight+'px');}).observe($('composer'));
 const input=$('myMessage');
-let editing,posting=false,retry;
+let editing,posting=false,retry,seenReview;
+function saveDraft(id,text){
+  const key='bridges.draft:'+id;
+  if(text){
+    const draft={text,review:seenReview??null};
+    drafts.set(id,draft);
+    writeSetting('sessionStorage',key,JSON.stringify(draft));
+  }else{
+    drafts.delete(id);
+    try{sessionStorage.removeItem(key);}catch{}
+  }
+}
+function loadDraft(id){
+  try{return drafts.get(id)??JSON.parse(readSetting('sessionStorage','bridges.draft:'+id));}
+  catch{return null;}
+}
+function canApprove(round){
+  const id=round.proposal?.id;
+  return round.review==='awaiting_user' && round.proposal?.kind==='ready' &&
+    !!id && seenReview===id && tab==='chat' &&
+    Array.from(feed.querySelectorAll('[data-proposal-id]')).some(node=>node.dataset.proposalId===id);
+}
 function isApproval(round,text){
   return round.review==='awaiting_user' && round.proposal?.kind==='ready' && /^(行|可以了|可以验收了?|验收通过|确认验收|同意验收)[！!。]?$/.test(text);
 }
 function showComposer(round){
   if(editing!==round.id){
-    if(editing)drafts.set(editing,input.value);
-    input.value=drafts.get(round.id)||'';
+    const draft=loadDraft(round.id);
+    input.value=draft?.text||'';
+    seenReview=draft?.review??(draft?null:undefined);
     editing=round.id;
   }
   const ready=round.review==='awaiting_user' && round.proposal?.kind==='ready';
   $('composer').hidden=!['working','pending','awaiting_user','accept'].includes(round.review);
   const confirm=isApproval(round,input.value.trim());
-  $('approve').hidden=!ready || confirm;
+  if(ready && seenReview===undefined)seenReview=round.proposal.id;
+  const stale=ready && !canApprove(round);
+  $('seeReview').hidden=!stale;
+  $('approve').hidden=!ready || confirm || stale;
   const sending=round.messages.some(m=>m.kind==='inbox');
-  $('approve').disabled=posting || sending || !!input.value.trim();
-  $('say').disabled=posting || sending || !input.value.trim();
+  $('approve').disabled=stale || posting || sending || !!input.value.trim();
+  $('say').disabled=(confirm && stale) || posting || sending || !input.value.trim();
   setText($('say').lastChild,confirm?'发送并验收':'发送');
-  setText($('discussionStatus'),sending?'投递中':round.reviewing?'只读复核中':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
+  setText($('discussionStatus'),sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
     round.proposal?.kind==='blocked'?'需要你的意见':round.status==='running'?'讨论中':'已返回结果');
 }
+$('seeReview').onclick=()=>{
+  getSelection().removeAllRanges();
+  $('chat').click();
+  const round=data.rounds.at(-1);
+  if(round.id!==editing)return;
+  setFollow(true);
+  renderFeed();
+  seenReview=round.proposal?.id;
+  saveDraft(round.id,input.value);
+  showComposer(round);
+};
 input.oninput=()=>{
   const round=data.rounds.at(-1);
   if(!requested)requested=round.id;
+  if(round.id!==editing)return;
+  if(!round.proposal)seenReview=input.value?null:undefined;
+  saveDraft(round.id,input.value);
   showComposer(round);
   input.style.height='auto';
   input.style.height=Math.min(input.scrollHeight,116)+'px';
@@ -721,18 +764,20 @@ async function submitDiscussion(confirm){
   const round=data.rounds.at(-1), text=input.value.trim();
   if(editing!==round.id || (!text && !confirm) || round.messages.some(m=>m.kind==='inbox'))return;
   if(isApproval(round,text))confirm=true;
+  if(confirm && !canApprove(round)){toast('请先查看最新复核意见');return;}
   if(!retry || retry.taskId!==round.id || retry.text!==text)retry={taskId:round.id,text,messageId:crypto.randomUUID()};
   posting=true;
   input.readOnly=true;
   showComposer(round);
   try{
     const response=await fetch('/discussion',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({...retry,action:confirm?'confirm':'message',proposalId:round.proposal?.id})});
+      body:JSON.stringify({...retry,action:confirm?'confirm':'message',proposalId:confirm?seenReview:undefined})});
     const result=await response.json();
     if(!response.ok || !result.taskId)throw Error(result.error||'发送失败，请刷新后重试。');
     retry=null;
-    drafts.delete(round.id);
+    saveDraft(round.id,'');
     if(editing===round.id){
+      if(!seenReview)seenReview=undefined;
       input.value='';
       input.style.height='';
       selectTask(result.taskId);
@@ -771,10 +816,10 @@ function draw(){
   $('native').hidden=!round.thread;
   if(round.thread)$('native').href='codex://threads/'+round.thread;
   else $('native').removeAttribute('href');
-  showComposer(round);
   showDetails(round);
   timeline(viewKey!==tab+':'+data.rounds[0].id);
   renderFeed();
+  showComposer(round);
 }
 function tick(){
   const round=data?.rounds.at(-1), now=Date.now();
@@ -892,7 +937,7 @@ for(const name of ['chat','events'])$(name).onclick=()=>{
   if(tab===name)return;
   tab=name;
   choose($(name));
-  if(data?.rounds.length){renderFeed();tick();}
+  if(data?.rounds.length){renderFeed();showComposer(data.rounds.at(-1));tick();}
 };
 wide.addEventListener('change',()=>{
   if(wide.matches){$('chat').click();timeline(true);}

@@ -1,6 +1,6 @@
-import { mkdirSync, copyFileSync, constants, writeFileSync, realpathSync, statSync } from 'node:fs';
+import { openSync, readSync, closeSync, mkdirSync, copyFileSync, constants, writeFileSync, realpathSync, statSync } from 'node:fs';
 import { join, dirname, resolve, relative, isAbsolute, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -17,6 +17,16 @@ export const folder=(state,id)=>join(state,'tasks',id);
 function save(root,name,data){
   writeFileSync(join(root,'context',name),data,{flag:'wx',mode:0o600});
 }
+export function digest(path){
+  const fd=openSync(path,'r');
+  try{
+    const hash=createHash('sha256'), buffer=Buffer.allocUnsafe(256*1024);
+    let length;
+    while((length=readSync(fd,buffer))>0)hash.update(buffer.subarray(0,length));
+    return hash.digest('hex');
+  }finally{closeSync(fd);}
+}
+
 function copy(root,project,file,section){
   const path=realpathSync(resolve(project,file.path));
   const rel=relative(project,path);
@@ -26,6 +36,7 @@ function copy(root,project,file,section){
   const dest=join(root,section,rel);
   mkdirSync(dirname(dest),{recursive:true});
   copyFileSync(path,dest,constants.COPYFILE_EXCL);
+  return dest;
 }
 
 export function startArchive(job,args,transfer) {
@@ -54,7 +65,7 @@ export function archiveOutputs(job,result,files) {
   try{
     save(job.folder,'response.md',result||'');
     for(const file of files){
-      try { copy(job.folder,job.project,file,'outputs'); file.archived=true; }
+      try { file.sha256=digest(copy(job.folder,job.project,file,'outputs')); file.archived=true; }
       catch { file.archived=false; }
     }
     save(job.folder,'outputs.json',JSON.stringify(files,null,2));

@@ -244,3 +244,14 @@ test('a pending page delivery cannot break a discussion wait or hide older user 
     assert.equal(older.userMessages.at(-1).id,latest.userMessages[0].id-1);
   } finally { db.close(); }
 });
+
+test('status and history polling do not postpone fallback review',async t=>{
+  const {root,state,call}=client(t);
+  const {taskId}=await call('codex_send',{projectDir:root,prompt:'draft',watch:false});
+  const db=openStore(state);
+  try{
+    db.exec('UPDATE tasks SET supervised_at=1,finished=1');
+    await call('codex_wait',{taskId,waitSeconds:0,historyOffset:0});
+    assert.equal(db.prepare('SELECT supervised_at FROM tasks').get().supervised_at,1);
+  }finally{db.close();}
+});

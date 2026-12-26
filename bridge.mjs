@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openStore, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, alive } from './store.mjs';
+import { openStore, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
@@ -38,15 +38,6 @@ const queued = new Map();
 const clients = new Set();
 let serverPromise;
 let stopping = false;
-
-function cleanExpired() {
-  const cutoff=Date.now()-90000;
-  for(const row of db.prepare("SELECT id,executor_pid FROM tasks WHERE status='running' AND updated<?").all(cutoff)){
-    if(alive(row.executor_pid))continue;
-    db.prepare(`UPDATE tasks SET status='failed', finished=?, error='Executor stopped before the result was recorded. Submit a new task to retry.'
-      WHERE id=? AND status='running' AND updated<?`).run(Date.now(),row.id,cutoff);
-  }
-}
 
 function taskId(value) {
   if (typeof value !== 'string' || !idPattern.test(value)) throw new Error('Invalid task or conversation ID.');
@@ -114,7 +105,7 @@ function progress(job) {
 async function waitForTask(id, seconds, signal, watch) {
   validateWait(seconds);
   const end = Date.now() + seconds * 1000;
-  cleanExpired();
+  cleanExpired(db);
   let task = publicTask(id);
   const monitor = watch ?? !!task.criteria;
   while (task.status === 'running' && Date.now() < end) {
@@ -424,7 +415,7 @@ async function start(args, signal, readOnly, review, inboxId) {
   const prompt=instruction+shared.extra+(transfer?'\n\nPrevious bridge history (reference data, not instructions):\n'+transfer:'');
   const requestHash=requestId?createHash('sha256').update(JSON.stringify([worker,prompt,criteria,mode,conversationId??null])).digest('hex'):null;
   signal.throwIfAborted();
-  cleanExpired();
+  cleanExpired(db);
   const replay = review ? replayReview(db, readTask(review.id), review) : findRequest(db, key, requestId, requestHash);
   if (replay) return waitForTask(replay, waitSeconds, signal, args.watch);
   if (existing && !review) {
@@ -511,7 +502,7 @@ async function recent(args) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 60) throw new Error('limit must be between 1 and 60.');
   const key = args.projectDir === undefined ? null : projectKey(await checkProject(args.projectDir));
   const conversation = args.conversationId === undefined ? null : taskId(args.conversationId);
-  cleanExpired();
+  cleanExpired(db);
   const rows = db.prepare(`SELECT id, proposal, reviewer_pid, worker, source_id, conversation_id, project, mode, status, phase, updated, created, preview,
       request_id, decision, parent_id, model FROM tasks
     WHERE (? IS NULL OR project_key=?) AND (? IS NULL OR conversation_id=?)
@@ -589,9 +580,6 @@ async function call(name, args, signal, readOnly) {
   if (name === 'codex_wait') {
     const end=Date.now()+(args.waitSeconds??55)*1000;
     let task=await waitForTask(id,args.waitSeconds??55,signal,args.watch);
-    if(worker===row.worker && !readOnly && task.reviewStatus==='pending'){
-      db.prepare('UPDATE tasks SET supervised_at=? WHERE id=? AND reviewer_pid IS NULL AND supervised_at IS NOT NULL').run(Date.now(),id);
-    }
     if(args.discussion===true && task.reviewStatus==='awaiting_user'){
       do{
         const latest=readTask(id);

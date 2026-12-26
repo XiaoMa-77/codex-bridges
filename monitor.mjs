@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
 import { reviewDue, reviewDelay } from './supervision.mjs';
 import { idPattern } from './protocol.mjs';
-import { openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
+import { cleanExpired, openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
@@ -42,7 +42,7 @@ export function snapshot(db, roots, requested) {
     .all(selected.conversation).filter(r=>r.project===selected.project).map(r=>({
       id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
       launching:r.launching, serverReady:r.server_ready, firstOutput:r.first_output, cold:r.cold,
-      reviewDueAt:r.supervised_at && r.finished ? Math.max(r.finished,r.supervised_at)+reviewDelay : null,
+      reviewDueAt:r.supervised_at && r.finished ? r.finished+reviewDelay : null,
       reviewing:!!r.reviewer_pid && !r.proposal && !r.decision,
       proposal:JSON.parse(r.proposal||'null'),mode:r.mode, model:r.model, status:r.status, phase:r.phase, review:reviewState(r), reviewed:r.reviewed,
       sourceTaskId:r.source_id, worker:r.worker||'codex', attachments:JSON.parse(r.attachments||'[]'), outputs:JSON.parse(r.outputs||'[]'),
@@ -113,6 +113,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
       const path=join(state,'tasks.sqlite');
       if (!existsSync(path)) return reply(post?404:200,'{"tasks":[],"rounds":[]}');
       if(!db) {db=openStore(state);recoverDeliveries(db);}
+      cleanExpired(db);
       if(post){
         if(req.headers.origin!==origin || req.headers['content-type']!=='application/json')return reply(403,'{}');
         let raw='';
@@ -186,6 +187,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=
       if(!existsSync(join(current.state,'tasks.sqlite')))return;
       db??=openStore(current.state);
       recoverDeliveries(db);
+      cleanExpired(db);
       await reviewDue(db,current);
     }catch(error){console.error('Background review:',error.message);}
     finally{checking--;if(closed && !checking)db?.close();}

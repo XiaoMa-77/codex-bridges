@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { verifyFiles } from './shared.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 export function openStore(stateDir) {
@@ -120,13 +121,24 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
   }
 }
 
+export function checkReview(db,row){
+  if(db.prepare("SELECT 1 FROM tasks WHERE project_key=? AND status='running'").get(row.project_key))
+    throw Error('项目有其他任务正在运行，请稍后复核。');
+  verifyFiles(db,row);
+}
+
 // Proposals never set a final decision. A later proposal invalidates all older buttons.
 export function propose(db,id,kind,evidence){
   const proposal={id:randomUUID(),kind,evidence,at:Date.now()};
   const update=db.prepare(`UPDATE tasks SET proposal=? WHERE id=? AND decision IS NULL AND status='completed'
     AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)
     AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')`);
-  if(!update.run(JSON.stringify(proposal),id).changes)throw Error('Reload the latest round before proposing acceptance.');
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    if(!update.run(JSON.stringify(proposal),id).changes)throw Error('Reload the latest round before proposing acceptance.');
+    if(kind==='ready')checkReview(db,db.prepare('SELECT * FROM tasks WHERE id=?').get(id));
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
 }
 
 // Only the authenticated local discussion page calls this. No MCP tool can confirm.
@@ -155,6 +167,7 @@ export function participate(db,id,{action,text,proposalId,messageId=randomUUID()
     if(action==='confirm'){
       if(row.decision || row.status!=='completed'||!proposal||proposal.kind!=='ready'||proposal.id!==proposalId)
         throw Error('复核意见已变化，请查看最新结果后再确认。');
+      checkReview(db,row);
       db.prepare("UPDATE tasks SET decision='accept',evidence=?,reviewed=? WHERE id=?").run(proposal.evidence,now,id);
       kind='confirmed';
       body='确认验收通过';
@@ -185,6 +198,15 @@ export function settleDelivery(db,message,target=null){
   }catch(error){
     if(own)db.exec('ROLLBACK');
     throw error;
+  }
+}
+
+export function cleanExpired(db) {
+  const cutoff=Date.now()-90000;
+  for(const row of db.prepare("SELECT id,executor_pid FROM tasks WHERE status='running' AND updated<?").all(cutoff)){
+    if(alive(row.executor_pid))continue;
+    db.prepare(`UPDATE tasks SET status='failed', finished=?, error='Executor stopped before the result was recorded. Submit a new task to retry.'
+      WHERE id=? AND status='running' AND updated<?`).run(Date.now(),row.id,cutoff);
   }
 }
 

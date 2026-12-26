@@ -53,7 +53,10 @@ test('local monitor respects project roots, authentication, live updates and sco
   const updated=await (await read(headers)).json();
   assert.equal(updated.rounds[0].messages[0].body,'New guidance');
   assert.equal(updated.rounds[0].live,'Working');
-  db.prepare("UPDATE tasks SET status='completed' WHERE id='one'").run();
+  db.exec("UPDATE tasks SET updated=1 WHERE id='one'");
+  assert.equal((await (await read()).json()).rounds[0].status,'running');
+  db.exec("UPDATE tasks SET executor_pid=2000000000 WHERE id='one'");
+  assert.equal((await (await read()).json()).rounds[0].status,'failed');
   const id='00000000-0000-4000-8000-000000000099';
   reserveTask(db,{id,project,key:project,conversation:id,mode:'read-only',owner:'test',
     criteria:null,requestId:null,requestHash:null,files:[{path:'doc.txt'},{path:'../private.txt'}]},'read');
