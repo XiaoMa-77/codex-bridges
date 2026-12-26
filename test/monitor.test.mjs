@@ -121,3 +121,55 @@ test('only authenticated current-round user confirmation closes a discussion',as
   assert.equal(row().decision,'accept');
   assert.equal(row().evidence,'second');
 });
+
+test('failed delivery keeps approval, orphaned deliveries unlock and retries are idempotent',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'receipts-'));
+  const db=openStore(state);
+  const id='00000000-0000-4000-8000-000000000321';
+  reserveTask(db,{id,project:state,key:state,conversation:id,mode:'read-only',owner:'test',criteria:null,requestId:null,requestHash:null},'demo');
+  db.prepare("UPDATE tasks SET status='completed',result='ok'").run();
+  propose(db,id,'ready','checked');
+  const proposal=()=>db.prepare('SELECT proposal FROM tasks WHERE id=?').get(id).proposal;
+  const initial=proposal();
+  db.prepare("INSERT INTO messages VALUES (?,'inbox','legacy',1)").run(id);
+  let attempts=0;
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[state]}),{
+    deliver:async()=>{if(++attempts===1)throw Error('project busy');return {taskId:id};}
+  });
+  t.after(async()=>{
+    const closed=once(server,'close');server.close();await closed;
+    db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});
+  });
+  const send=async(text)=> (await fetch(origin+'/discussion',{method:'POST',
+    headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},
+    body:JSON.stringify({taskId:id,action:'message',messageId:id,text})})).status;
+  assert.equal(await send('change'),409);
+  assert.equal(attempts,1);
+  assert.equal(proposal(),initial);
+  assert.equal(await send('change'),200);
+  assert.equal(await send('change'),200);
+  assert.equal(await send('different'),409);
+  assert.equal(attempts,2);
+  assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE kind='user'").get().n,1);
+});
+
+test('only the user can schedule one review of a legacy pending task',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'old-review-'));
+  const db=openStore(state);
+  const id='00000000-0000-4000-8000-000000000456';
+  reserveTask(db,{id,project:state,key:state,conversation:id,mode:'read-only',owner:'test',criteria:null,requestId:null,requestHash:null},'demo');
+  db.prepare("UPDATE tasks SET status='completed',finished=?,result='ok',supervised_at=NULL").run(Date.now());
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[state]}),{supervise:true});
+  t.after(async()=>{
+    const closed=once(server,'close');server.close();await closed;
+    db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});
+  });
+  const schedule=async key=>(await fetch(origin+'/discussion',{method:'POST',
+    headers:{origin,authorization:'Bearer '+key,'content-type':'application/json'},
+    body:JSON.stringify({taskId:id,action:'requestReview'})})).status;
+  assert.equal(await schedule('wrong'),401);
+  assert.equal(db.prepare('SELECT supervised_at FROM tasks').get().supervised_at,null);
+  assert.equal(await schedule(token),200);
+  assert.equal(await schedule(token),409);
+  assert.equal(db.prepare('SELECT decision FROM tasks').get().decision,null);
+});

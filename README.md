@@ -110,6 +110,8 @@
 
 **通过本轮**　收到验收请求后，点击「确认验收」，或在桥接聊天框单独输入「行」「可以了」「验收通过」等明确答复。输入这些答复时，按钮会显示「发送并验收」。确认仅对当前轮生效，未回复时不会自动通过。
 
+**指挥方没有继续跟进时**，本机监看服务会在等待 2 分钟后，尝试用同一助手的 CLI 新开只读会话复核一次。该操作会使用模型额度，结果标记为「自动复核」。旧版遗留的待复核任务可在「任务进度」里手动请求复核。[查看复核条件与断线恢复](docs/usage.md#断开后怎样继续)
+
 ## 实时监看
 
 **双击 [Open-Monitor.cmd](Open-Monitor.cmd)**，默认浏览器会打开本机协作页面。也可以在安装时加 `-OpenMonitor`，让新派单自动打开。已安装旧版本的用户请先[更新本机副本](docs/setup.md#更新与停用)。
@@ -140,7 +142,7 @@
 
 [查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](monitor/LICENSE-lobe-icons.txt)。
 
-[技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行和验收记录。[协议定义](protocol.mjs)列出完整参数。
+[技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行、投递和验收记录。[后台复核](supervision.mjs)处理等待过久的复核请求。[协议定义](protocol.mjs)列出完整参数。
 
 从 Codex 发起时，[Codex 技能](codex-client/codex-bridges/SKILL.md)使用对应的 `agy_` 工具。`agy_steer` 在当前原生轮次结束后续接。两个方向的 `send` 和 `steer` 都支持 `attachments` 和 `context`。
 

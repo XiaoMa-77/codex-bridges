@@ -23,7 +23,7 @@ export function openStore(stateDir) {
     for (const [name, type] of Object.entries({
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
-      proposal: 'TEXT', criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
+      supervised_at:'INTEGER', reviewer_pid:'INTEGER', proposal: 'TEXT', criteria: 'TEXT', parent_id: 'TEXT', decision: 'TEXT', evidence: 'TEXT', feedback: 'TEXT',
       reviewed: 'INTEGER', request_id: 'TEXT', request_hash: 'TEXT', activity: 'TEXT', model: 'TEXT', assignment: 'TEXT',
     })) {
       if (!columns.has(name)) db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
@@ -34,6 +34,11 @@ export function openStore(stateDir) {
       CREATE TABLE IF NOT EXISTS messages (
         task_id TEXT NOT NULL REFERENCES tasks(id), kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS deliveries (
+        message INTEGER PRIMARY KEY, request TEXT NOT NULL UNIQUE, owner_pid INTEGER NOT NULL, target TEXT
+      );
+      CREATE INDEX IF NOT EXISTS pending_messages ON messages(task_id) WHERE kind='inbox';
+      CREATE INDEX IF NOT EXISTS pending_reviews ON tasks(finished) WHERE status='completed' AND decision IS NULL AND proposal IS NULL;
       CREATE INDEX IF NOT EXISTS messages_by_task ON messages(task_id, at);
       CREATE UNIQUE INDEX IF NOT EXISTS one_revision ON tasks(parent_id) WHERE parent_id IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS one_request ON tasks(project_key,request_id) WHERE request_id IS NOT NULL;
@@ -80,13 +85,14 @@ export function recordReview(db, id, review) {
   if (decision !== 'revise') throw Error('Only the user can close a discussion.');
   const changed = db.prepare(`UPDATE tasks SET decision=?, evidence=?, feedback=?, reviewed=?
     WHERE id=? AND decision IS NULL AND status='completed'
-      AND NOT EXISTS (SELECT 1 FROM tasks later WHERE later.conversation_id=tasks.conversation_id AND later.rowid>tasks.rowid)`)
-    .run(decision, evidence, feedback, Date.now(), id);
+      AND NOT EXISTS (SELECT 1 FROM tasks later WHERE later.conversation_id=tasks.conversation_id AND later.rowid>tasks.rowid)
+      AND NOT EXISTS (SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox' AND rowid<>?)`)
+    .run(decision, evidence, feedback, Date.now(), id,review.inboxId??0);
   if (!changed.changes) throw new Error('Review requires the latest completed, unreviewed round. Reload codex_recent.');
 }
 
 // A rejected review and its replacement round must either both commit or both roll back.
-export function reserveTask(db, job, prompt, review) {
+export function reserveTask(db, job, prompt, review, prepareDelivery) {
   db.exec('BEGIN IMMEDIATE');
   try {
     if (review) recordReview(db, review.id, review);
@@ -98,6 +104,11 @@ export function reserveTask(db, job, prompt, review) {
       .run(job.id, job.conversation, job.project, job.key, job.mode, job.owner, now,
         prompt.trim().replace(/\s+/g, ' ').slice(0, 160), now, job.criteria, review?.id ?? null,
         job.requestId, job.requestHash, prompt, job.worker ?? 'codex', JSON.stringify(job.files??[]),job.sourceId??null,process.pid);
+    db.prepare('UPDATE tasks SET supervised_at=? WHERE id=?').run(now,job.id);
+    if(job.inboxId){
+      prepareDelivery();
+      settleDelivery(db,job.inboxId,job.id);
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -119,12 +130,25 @@ export function propose(db,id,kind,evidence){
 }
 
 // Only the authenticated local discussion page calls this. No MCP tool can confirm.
-export function participate(db,id,{action,text,proposalId}){
+export function participate(db,id,{action,text,proposalId,messageId=randomUUID()}){
   db.exec('BEGIN IMMEDIATE');
   try {
+    if(action==='message'){
+      const prior=db.prepare('SELECT d.*,m.task_id,m.body,m.kind FROM deliveries d JOIN messages m ON m.rowid=d.message WHERE request=?').get(messageId);
+      if(prior){
+        if(prior.task_id!==id || prior.body!==text?.trim())throw Error('消息编号冲突，请重新输入。');
+        if(prior.target){
+          db.exec('COMMIT');
+          return {taskId:prior.target};
+        }
+        if(prior.kind==='undelivered')db.prepare('DELETE FROM deliveries WHERE message=?').run(prior.message);
+      }
+    }
     const row=db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision='accept') AND status IN ('running','completed')
       AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`).get(id);
     if(!row)throw Error('当前轮已结束或已有新一轮，请刷新。');
+    if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='inbox'").get(id))
+      throw Error('上一条消息正在投递，请稍后发送。');
     const proposal=JSON.parse(row.proposal||'null');
     const now=Date.now();
     let kind,body;
@@ -135,17 +159,61 @@ export function participate(db,id,{action,text,proposalId}){
       kind='confirmed';
       body='确认验收通过';
     }else if(action==='message' && typeof text==='string' && text.trim() && text.length<=12000){
-      if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='inbox'").get(id))
-        throw Error('上一条消息正在投递，请稍后发送。');
-      if(proposal && !row.decision){
-        db.prepare("INSERT INTO messages VALUES(?,'proposal',?,?)").run(id,proposal.evidence,proposal.at);
-        db.prepare('UPDATE tasks SET proposal=NULL WHERE id=?').run(id);
-      }
       kind='inbox';
       body=text.trim();
     }else throw Error('请填写 1 至 12000 字的消息。');
     const result=db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,kind,body,now);
+    if(kind==='inbox') db.prepare('INSERT INTO deliveries(message,request,owner_pid) VALUES (?,?,?)')
+      .run(result.lastInsertRowid,messageId,process.pid);
     db.exec('COMMIT');
     return result.lastInsertRowid;
   }catch(error){db.exec('ROLLBACK');throw error;}
+}
+
+// Commit the receipt together with a revision, before the proxy can lose its response.
+export function settleDelivery(db,message,target=null){
+  const own=!db.isTransaction;
+  if(own)db.exec('BEGIN IMMEDIATE');
+  try{
+    const receipt=db.prepare("SELECT d.target,m.kind FROM deliveries d JOIN messages m ON m.rowid=d.message WHERE d.message=?").get(message);
+    if(receipt?.kind==='inbox'){
+      db.prepare('UPDATE deliveries SET target=? WHERE message=?').run(target,message);
+      db.prepare('UPDATE messages SET kind=? WHERE rowid=?').run(target?'user':'undelivered',message);
+    }else if(target && receipt?.target!==target)throw Error('Delivery is no longer pending.');
+    if(own)db.exec('COMMIT');
+    return receipt?.target??target;
+  }catch(error){
+    if(own)db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function alive(pid){
+  if(!pid)return false;
+  try { process.kill(pid,0); return true; }
+  catch(error){ return error.code!=='ESRCH'; }
+}
+
+// Do not replay uncertain user instructions after a crash. Preserve them for manual retry.
+export function recoverDeliveries(db){
+  for(const row of db.prepare("SELECT m.rowid id,d.owner_pid FROM messages m LEFT JOIN deliveries d ON d.message=m.rowid WHERE m.kind='inbox'").all()){
+    if(!alive(row.owner_pid))db.prepare("UPDATE messages SET kind='undelivered' WHERE rowid=? AND kind='inbox'").run(row.id);
+  }
+}
+
+export function userPage(db,conversation,before=Number.MAX_SAFE_INTEGER){
+  if(!Number.isSafeInteger(before)||before<1)throw Error('Invalid userBefore cursor.');
+  const userMessages=[];
+  let budget=24000,nextUserBefore=null;
+  const rows=db.prepare(`SELECT m.rowid id,m.task_id taskId,m.body,m.at FROM messages m JOIN tasks t ON t.id=m.task_id
+    WHERE t.conversation_id=? AND m.kind IN ('user','confirmed') AND m.rowid<? ORDER BY m.rowid DESC`);
+  for(const row of rows.iterate(conversation,before)){
+    if(userMessages.length && (budget<row.body.length || userMessages.length>=200)){
+      nextUserBefore=userMessages.at(-1).id;
+      break;
+    }
+    userMessages.push(row);
+    budget-=row.body.length;
+  }
+  return {userMessages:userMessages.reverse(),nextUserBefore};
 }

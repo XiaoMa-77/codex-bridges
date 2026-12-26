@@ -216,3 +216,31 @@ test('shared files stay project-scoped and retries include file identity',async 
   writeFileSync(join(root,'sample.txt'),'changed');
   await assert.rejects(post(['sample.txt']),/different instructions/);
 });
+
+test('a pending page delivery cannot break a discussion wait or hide older user instructions', async t=>{
+  const {root,state,call}=client(t);
+  const {taskId}=await call('codex_send',{projectDir:root,prompt:'draft',watch:false});
+  const db=openStore(state);
+  try {
+    const write=db.prepare("INSERT INTO messages VALUES (?,'user',?,?)");
+    for(let i=0;i<25;i++)write.run(taskId,'request '+i,Date.now());
+    const proposal=await call('codex_review',{taskId,decision:'ready',evidence:'verified'});
+    const inboxId=participate(db,taskId,{action:'message',text:'another change'});
+    const interim=await call('codex_wait',{taskId,discussion:true,waitSeconds:0});
+    assert.equal(interim.reviewStatus,'awaiting_user');
+    assert.equal(interim.proposal.id,proposal.proposal.id);
+    assert.equal(interim.userMessages.length,25);
+    const next=await call('codex_steer',{taskId,inboxId});
+    const done=await call('codex_wait',{taskId,discussion:true,waitSeconds:1});
+    assert.equal(done.review.revisionTaskId,next.taskId);
+    assert.equal(done.latestTaskId,next.taskId);
+    assert.equal(done.userMessages.at(-1).body,'another change');
+    assert.equal(db.prepare("SELECT kind FROM messages WHERE rowid=?").get(inboxId).kind,'user');
+    const large=db.prepare("INSERT INTO messages VALUES (?,'user',?,?)");
+    for(let i=0;i<6;i++)large.run(next.taskId,'x'.repeat(10000),Date.now());
+    const latest=await call('codex_wait',{taskId:next.taskId,watch:false});
+    assert.ok(latest.nextUserBefore);
+    const older=await call('codex_wait',{taskId:next.taskId,userBefore:latest.nextUserBefore});
+    assert.equal(older.userMessages.at(-1).id,latest.userMessages[0].id-1);
+  } finally { db.close(); }
+});

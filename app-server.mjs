@@ -33,6 +33,7 @@ export class AppServer extends EventEmitter {
     this.#write({ method: 'initialized' });
     // Use the user's configured provider. model/list only describes the built-in catalog.
     const { config } = await this.request('config/read', { includeLayers: false });
+    this.mcpNames = Object.keys(config.mcp_servers??{});
     this.provider = config.model_provider ?? 'openai';
     this.model = config.model;
     if (!this.model) {

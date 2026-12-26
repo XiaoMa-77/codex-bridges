@@ -7,16 +7,16 @@
 选一个已授权的测试项目，准备 `sample.txt`，写入一行自己知道的文字。先在 Codex 新会话选择 Codex Bridges 技能，输入下面这句话。
 
 ```text
-$codex-bridges 请把 sample.txt 作为附件交给 Antigravity，将内容逐行倒序写入 answer.txt。只允许新建这个文件。你独立核对两个文件，反馈通过或返工。
+$codex-bridges 请把 sample.txt 作为附件交给 Antigravity，将内容逐行倒序写入 answer.txt。只允许新建这个文件。你独立核对两个文件，提出复核意见或安排返工，等我确认。
 ```
 
 再在 Antigravity 的同一项目中发起另一方向的任务。
 
 ```text
-/codex_bridges 接续刚刚生成 answer.txt 的桥接任务，带入上一轮记录和两个文件。让 Codex 只读核对倒序是否正确，列出证据，你再独立验收。
+/codex_bridges 接续刚刚生成 answer.txt 的桥接任务，带入上一轮记录和两个文件。让 Codex 只读核对倒序是否正确，列出证据，你再独立核对，等我验收。
 ```
 
-发起方先按项目和目标查找记录。换边时使用 sourceTaskId，在同一项目新开执行会话，带入选中任务及其前序记录。任务未完成时可查询进展，由原指挥方负责补充、停止和验收。同方向追问使用 conversationId。每个项目同一时间只允许一项桥接任务运行。
+发起方先按项目和目标查找记录。换边时使用 sourceTaskId，在同一项目新开执行会话，带入选中任务及其前序记录。任务未完成时可查询进展，由原指挥方负责补充、停止和复核，最终由用户验收。同方向追问使用 conversationId。每个项目同一时间只允许一项桥接任务运行。
 
 ## 传入附件
 

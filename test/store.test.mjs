@@ -70,3 +70,18 @@ test('blank evidence, oversized feedback and invalid wait durations fail', () =>
   validateWait(0);
   validateWait(60);
 });
+
+test('archive error rolls back revision and receipt, and pending input prevents a concurrent approval',t=>{
+  const db=fixture(t);
+  reserveTask(db,job('one'),'draft');
+  finish(db,'one');
+  propose(db,'one','ready','verified');
+  const original=read(db,'one').proposal;
+  const inboxId=participate(db,'one',{action:'message',text:'changes'});
+  assert.throws(()=>participate(db,'one',{action:'confirm',proposalId:JSON.parse(original).id}),/投递/);
+  assert.throws(()=>reserveTask(db,{...job('two'),inboxId},'changes',{...review,inboxId},()=>{throw Error('disk full');}),/disk full/);
+  assert.equal(read(db,'one').decision,null);
+  assert.equal(read(db,'one').proposal,original);
+  assert.equal(read(db,'two'),undefined);
+  assert.equal(db.prepare('SELECT target FROM deliveries WHERE message=?').get(inboxId).target,null);
+});

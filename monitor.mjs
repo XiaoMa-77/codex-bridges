@@ -6,11 +6,12 @@ import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
+import { reviewDue, reviewDelay } from './supervision.mjs';
 import { idPattern } from './protocol.mjs';
-import { openStore, participate, reviewState } from './store.mjs';
+import { openStore, participate, reviewState, settleDelivery, recoverDeliveries } from './store.mjs';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','brand.svg','brand.ico'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -25,12 +26,13 @@ const inside = (root, path) => {
 export function snapshot(db, roots, requested) {
   const tasks = [];
   const visible=new Map();
-  const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision,proposal FROM tasks ORDER BY created DESC,rowid DESC');
+  const query = db.prepare('SELECT id,conversation_id,project,preview,status,phase,created,updated,decision,proposal,reviewer_pid FROM tasks ORDER BY created DESC,rowid DESC');
   for (const row of query.iterate()) {
     if (!visible.has(row.project))visible.set(row.project,roots.some(root=>inside(root,row.project)));
     if (!visible.get(row.project)) continue;
     tasks.push({id:row.id, conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
-      status:row.status, review:reviewState(row), created:row.created ?? row.updated});
+      status:row.status, review:reviewState(row), needsInput:JSON.parse(row.proposal||'null')?.kind==='blocked',
+      reviewing:!!row.reviewer_pid && !row.proposal && !row.decision, created:row.created ?? row.updated});
   }
   const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running') ?? tasks[0];
   if (!selected) return { tasks, rounds:[] };
@@ -40,6 +42,8 @@ export function snapshot(db, roots, requested) {
     .all(selected.conversation).filter(r=>r.project===selected.project).map(r=>({
       id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
       launching:r.launching, serverReady:r.server_ready, firstOutput:r.first_output, cold:r.cold,
+      reviewDueAt:r.supervised_at && r.finished ? Math.max(r.finished,r.supervised_at)+reviewDelay : null,
+      reviewing:!!r.reviewer_pid && !r.proposal && !r.decision,
       proposal:JSON.parse(r.proposal||'null'),mode:r.mode, model:r.model, status:r.status, phase:r.phase, review:reviewState(r), reviewed:r.reviewed,
       sourceTaskId:r.source_id, worker:r.worker||'codex', attachments:JSON.parse(r.attachments||'[]'), outputs:JSON.parse(r.outputs||'[]'),
       assignment:r.assignment || r.preview, summaryOnly:!r.assignment, criteria:r.criteria, parent:r.parent_id,
@@ -75,7 +79,7 @@ async function forwardDiscussion({state,roots,codex},row,inboxId) {
   try { return await result; } finally {child.stdin.end();}
 }
 
-export async function serveMonitor(config, {deliver=forwardDiscussion,port=0, token=randomBytes(32).toString('hex')} = {}) {
+export async function serveMonitor(config, {deliver=forwardDiscussion,supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
     ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],
     ['/view.js', ['view.js','text/javascript']], ['/codex.svg', ['codex.svg','image/svg+xml']],
@@ -108,7 +112,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,port=0, to
       const { state, roots }=settings;
       const path=join(state,'tasks.sqlite');
       if (!existsSync(path)) return reply(post?404:200,'{"tasks":[],"rounds":[]}');
-      db ??= openStore(state);
+      if(!db) {db=openStore(state);recoverDeliveries(db);}
       if(post){
         if(req.headers.origin!==origin || req.headers['content-type']!=='application/json')return reply(403,'{}');
         let raw='';
@@ -119,19 +123,31 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,port=0, to
         }
         let input;
         try{input=JSON.parse(raw);}catch{return reply(400,'{}');}
-        if(!idPattern.test(input?.taskId))return reply(400,'{}');
+        if(!idPattern.test(input?.taskId) || (input.messageId!==undefined && (typeof input.messageId!=='string'||!idPattern.test(input.messageId))))return reply(400,'{}');
         const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(input.taskId);
         if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
+        if(input.action==='requestReview'){
+          if(!supervise)return reply(409,JSON.stringify({error:'后台复核服务未启用。'}));
+          const enabled=db.prepare(`UPDATE tasks SET supervised_at=finished
+            WHERE id=? AND status='completed' AND finished IS NOT NULL AND proposal IS NULL AND decision IS NULL
+            AND supervised_at IS NULL AND reviewer_pid IS NULL
+            AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)
+            AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')`).run(row.id);
+          if(!enabled.changes)return reply(409,JSON.stringify({error:'任务状态已变化，请查看最新一轮。'}));
+          return reply(200,JSON.stringify({taskId:row.id}));
+        }
         let inboxId;
         try{inboxId=participate(db,row.id,input);}
         catch(error){return reply(409,JSON.stringify({error:error.message}));}
+        if(inboxId?.taskId)return reply(200,JSON.stringify(inboxId));
         if(input.action==='confirm')return reply(200,JSON.stringify({taskId:row.id}));
         try{
           const next=await deliver(settings,row,inboxId);
-          db.prepare("UPDATE messages SET kind='user' WHERE rowid=? AND kind='inbox'").run(inboxId);
+          settleDelivery(db,inboxId,next.taskId);
           return reply(200,JSON.stringify({taskId:next.taskId}));
         }catch{
-          db.prepare("UPDATE messages SET kind='undelivered' WHERE rowid=? AND kind='inbox'").run(inboxId);
+          const committed=settleDelivery(db,inboxId);
+          if(committed)return reply(200,JSON.stringify({taskId:committed}));
           return reply(409,JSON.stringify({error:'未确认投递，请查看最新进度后重试。'}));
         }
       }
@@ -161,7 +177,24 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,port=0, to
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(port,'127.0.0.1',resolve));
   origin='http://127.0.0.1:'+server.address().port;
-  server.on('close',()=>db?.close());
+  let checking=0,closed=false;
+  const timer=supervise && setInterval(async()=>{
+    if(checking>=3 || closed)return;
+    checking++;
+    try{
+      const current=config();
+      if(!existsSync(join(current.state,'tasks.sqlite')))return;
+      db??=openStore(current.state);
+      recoverDeliveries(db);
+      await reviewDue(db,current);
+    }catch(error){console.error('Background review:',error.message);}
+    finally{checking--;if(closed && !checking)db?.close();}
+  },5000);
+  server.on('close',()=>{
+    closed=true;
+    clearInterval(timer);
+    if(!checking)db?.close();
+  });
   return {server,origin,token};
 }
 
@@ -169,7 +202,9 @@ function settings() {
   const pointer=join(import.meta.dirname,'monitor-config.json');
   const file=existsSync(pointer)?read(pointer).configPath:join(homedir(),'.gemini','config','mcp_config.json');
   const args=read(file).mcpServers.codex_bridge.args;
-  return {codex:args[2],state:args[3], roots:args.slice(4).map(root=>realpathSync.native(root))};
+  const reverse=join(import.meta.dirname,'reverse.flag');
+  const agy=existsSync(reverse)?readFileSync(reverse,'utf8').trim():null;
+  return {codex:args[2],agy,state:args[3], roots:args.slice(4).map(root=>realpathSync.native(root))};
 }
 
 async function launch() {
@@ -193,10 +228,10 @@ async function launch() {
   if(!session) {
     let viewer;
     if(previous){
-      try { viewer=await serveMonitor(settings,previous); }
+      try { viewer=await serveMonitor(settings,{...previous,supervise:true}); }
       catch(error){if(error.code!=='EADDRINUSE')throw error;}
     }
-    viewer??=await serveMonitor(settings);
+    viewer??=await serveMonitor(settings,{supervise:true});
     session={origin:viewer.origin,token:viewer.token};
     writeFileSync(file,JSON.stringify(session),{mode:0o600});
   }

@@ -129,7 +129,7 @@ $hooks[$gateName] = @{
     })
 }
 
-$modules = @('archive.mjs','antigravity.mjs','shared.mjs','monitor.mjs', 'monitor/view.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
+$modules = @('archive.mjs','antigravity.mjs','shared.mjs','supervision.mjs','monitor.mjs', 'monitor/view.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
 foreach ($module in $modules) {
     & $node --check (Join-Path $PSScriptRoot $module)
     if ($LASTEXITCODE) { throw "Invalid runtime module $module" }
