@@ -21,9 +21,9 @@
 
 *v3.4.0 监看页，使用模拟数据。[查看窄屏布局](docs/images/research/compact.png)。*
 
-**[下载 Windows 正式版 v3.4.0](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/codex-bridges-v3.4.0.zip)** · [SHA-256 校验文件](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/SHA256SUMS.txt) · [安装条件](docs/setup.md)
+**[下载 Windows 正式版 v3.5.0](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/codex-bridges-v3.5.0.zip)** · [SHA-256 校验文件](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/SHA256SUMS.txt) · [安装条件](docs/setup.md)
 
-本版已包含实验复现、断点续作、讨论纪要和新版聊天界面。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。
+v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展示指挥方与执行方信息，支持批量删除和恢复。保留 v3.4.0 的实验复现、断点续作、讨论纪要等科研工具。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。
 
 | 发起端 | 在新会话里输入 | 执行端 |
 | --- | --- | --- |
@@ -31,6 +31,12 @@
 | Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
 
 **三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过「协作设置」切换项目模式、管理用量提醒和导出记录。「文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
+
+## 模型与角色设置
+
+新会话先选择 Codex 与 Antigravity 各自的具体模型和思考强度，默认 Antigravity 指挥、Codex 执行。旧会话也可点击右上角 **角色与模型 → 保存设置**，随时交换角色或更换模型及强度；新设置下一轮执行生效，不中断当前工作。右侧同步显示下一轮两端设置和本轮历史记录。
+
+<p align="center"><img src="docs/images/v3.5/models.png" width="92%" alt="模型、思考强度与角色设置，使用模拟数据"></p>
 
 ## 科研工具
 
@@ -51,7 +57,9 @@
 
 [实验记录、续作和纪要指南](docs/room.md#实验复现断点续作和讨论纪要) · [引用、只读分支与定时任务](docs/room.md#科研工具与定时任务)
 
-**会话管理** · 左侧会话「⋯」可重命名、置顶、收藏、归档或删除。删除后可以在回收站恢复。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
+**会话管理** · 左侧「批量管理」支持多选、全选、批量移入回收站；回收站支持多选、全选及批量恢复。左侧会话「⋯」仍支持单条重命名、置顶、收藏、归档或删除。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
+
+<p align="center"><img src="docs/images/v3.5/bulk.png" width="48%" alt="批量选择（模拟数据）"><img src="docs/images/v3.5/recycle.png" width="48%" alt="回收站批量恢复（模拟数据）"></p>
 
 桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
 

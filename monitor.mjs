@@ -170,7 +170,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
           if(input.action==='batchSessions'){
             const action=input.operation, items=input.items;
             if(!['trash','recover'].includes(action)||!Array.isArray(items)||!items.length||items.length>250||
-               items.some(i=>!i||!idPattern.test(i.id))||new Set(items.map(i=>i.id)).size!==items.length)
+               items.some(i=>!i||typeof i.id!=='string'||!idPattern.test(i.id))||new Set(items.map(i=>i.id)).size!==items.length)
               throw Error('批量操作范围无效。');
             const results=[];
             for(const item of items){
@@ -200,9 +200,9 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
             if(chosen!==undefined&&(!['codex','antigravity'].includes(chosen)||chosen==='antigravity'&&!settings.agy||chosen==='codex'&&!settings.codex))throw Error('所选执行方 CLI 未配置。');
             const lists={};
             await Promise.all(['codex','antigravity'].map(async agent=>{
-              if(input.pair?.[agent]!=null)lists[agent]=await catalog(settings,agent);
+              if(input.pair?.[agent]!=null&&!input.pair[agent].keep)lists[agent]=await catalog(settings,agent);
             }));
-            const pair=validatePair(lists,input.pair);
+            const pair=validatePair(lists,input.pair,initial?undefined:readModels(db,row.conversation_id));
             if(initial)confirmModels(db,row,pair,chosen);
             else switchWorker(db,row,chosen,input.expectedWorker,pair,input.expectedModels);
             return replyTask();

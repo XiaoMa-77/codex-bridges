@@ -253,6 +253,11 @@ test('model settings on legacy and ongoing sessions persist both assistants with
   assert.equal(snap.rounds[0].roundModels,null);
   assert.equal(snap.nextWorker,'antigravity');
   assert.deepEqual(snap.models,{codex:pair.codex,antigravity:{...pair.antigravity,embedded:true}});
+  const keep={worker:'codex',expectedWorker:'antigravity',expectedModels:snap.models,pair:{codex:{keep:true},antigravity:{keep:true}}};
+  assert.equal((await post(keep)).status,200);
+  const next=await (await fetch(origin+'/api?task='+id,{headers:auth})).json();
+  assert.deepEqual(next.models,snap.models);
+  assert.equal(next.nextWorker,'codex');
 });
 
 

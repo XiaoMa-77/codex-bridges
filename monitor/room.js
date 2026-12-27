@@ -292,8 +292,14 @@ const Room=(()=>{
   async function batchAction(operation,items){
     const combined=[];
     for(let i=0;i<items.length;i+=250){
-      const part=items.slice(i,i+250),response=await post('batchSessions',{operation,items:part},part[0].id);
-      combined.push(...response.results);
+      const part=items.slice(i,i+250);
+      try{
+        const response=await post('batchSessions',{operation,items:part},part[0].id);
+        combined.push(...response.results);
+      }catch(error){
+        combined.push(...items.slice(i).map(item=>({id:item.id,ok:false,error:'操作结果待核对，请刷新：'+error.message})));
+        break;
+      }
     }
     return combined;
   }
@@ -320,7 +326,8 @@ const Room=(()=>{
     submit.hidden=false;dlg.showModal();
   }
   function syncBin(){
-    const allowed=(data?.trash||[]).filter(t=>!t.native?.some(n=>n.removed));
+    const visible=new Set([...$('discarded').querySelectorAll('.binCheck:not(:disabled)')].map(box=>box.dataset.id));
+    const allowed=(data?.trash||[]).filter(t=>visible.has(t.id)&&!t.native?.some(n=>n.removed));
     for(const id of binIds)if(!allowed.some(t=>t.id===id))binIds.delete(id);
     $('discarded').querySelectorAll('.binCheck').forEach(b=>b.checked=binIds.has(b.dataset.id));
     $('binAll').checked=allowed.length>0&&allowed.every(t=>binIds.has(t.id));
@@ -508,7 +515,7 @@ const Room=(()=>{
     $('batchAll').onchange=()=>{batchIds.clear();if($('batchAll').checked)for(const r of visibleRows)if(r.batchEligible)batchIds.add(r.id);syncBatch();};
     $('batchTrash').onclick=openBatchTrash;
     $('list').addEventListener('change',e=>{if(e.target.matches('.batchCheck'))toggleBatch(e.target.dataset.id);});
-    $('binAll').onchange=()=>{binIds.clear();if($('binAll').checked)for(const t of data?.trash||[])if(!t.native?.some(n=>n.removed))binIds.add(t.id);syncBin();};
+    $('binAll').onchange=()=>{binIds.clear();if($('binAll').checked)for(const box of $('discarded').querySelectorAll('.binCheck:not(:disabled)'))binIds.add(box.dataset.id);syncBin();};
     $('binRestore').onclick=restoreBatch;
     $('openBin').onclick=showBin;
     $('undoDelete').onclick=()=>recover(undoTarget);

@@ -62,16 +62,19 @@ const ModelPicker=(()=>{
           const options=list.options;
           model.replaceChildren(new Option('请选择模型',''),new Option('沿用本机 CLI 默认值','default'));
           for(const m of options)model.add(new Option(m.name,m.id));
-          model.disabled=!!list.unavailable;
-          if(list.unavailable)model.replaceChildren(new Option('未连接 CLI','default'));
-          else if(saved){
+          model.disabled=false;
+          if(list.unavailable)model.replaceChildren(new Option('未连接 CLI · 沿用默认','default'));
+          if(saved){
             const savedOption=options.find(m=>m.id===saved.model||m.variants?.[saved.effort]===saved.model);
-            if(savedOption)model.value=savedOption.id;
-            else setText(hint,'之前的型号已不在 CLI 列表，请重新选择。');
+            if(savedOption&&(!saved.effort||savedOption.efforts.includes(saved.effort)))model.value=savedOption.id;
+            else{model.add(new Option('保留已选 · '+saved.model,'__keep'));model.value='__keep';}
           }else if(!editing)model.value='default';
           else if(list.configured)model.value=list.configured;
           function update(){
             const m=options.find(item=>item.id===model.value);
+            if(model.value==='__keep'){
+              pair[agent]={keep:true};setText(hint,'保留原设置'+(saved.effort?' · '+level(saved.effort):''));ready();return;
+            }
             if(!m){
               pair[agent]=model.value==='default'?null:undefined;
               setText(hint,list.unavailable?'此端未配置 CLI，无法委派。':model.value?'由 CLI 决定，可能不返回型号。':'请明确选择型号或沿用本机设置。');
@@ -84,7 +87,7 @@ const ModelPicker=(()=>{
           function change(first=false){
             const m=options.find(item=>item.id===model.value);
             effort.disabled=!m?.efforts.length;
-            effort.replaceChildren(new Option(effort.disabled?'随 CLI':'请选择强度',''));
+            effort.replaceChildren(new Option(model.value==='__keep'?level(saved.effort):effort.disabled?'随 CLI':'请选择强度',''));
             for(const id of m?.efforts||[])effort.add(new Option(level(id),id));
             if(first===true&&saved?.effort&&m?.efforts.includes(saved.effort))effort.value=saved.effort;
             else if(m?.preferred)effort.value=m.preferred;
@@ -96,7 +99,7 @@ const ModelPicker=(()=>{
           if(list.error){
             const retry=el('button','','重试');
             retry.onclick=()=>{model.disabled=effort.disabled=true;delete pair[agent];ready();load();};
-            hint.replaceChildren('未读到列表，可选默认值或',retry);
+            hint.replaceChildren(saved?'未读到列表，保留原设置或':'未读到列表，可选默认值或',retry);
           }
         }catch(e){setText(hint,e.message);}
       }

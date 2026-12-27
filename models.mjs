@@ -67,11 +67,13 @@ async function discover(settings,agent){
 }
 
 // Only values from the local CLI catalogs may become command arguments.
-export function validatePair(catalog,pair){
+export function validatePair(catalog,pair,previous){
   const selected={};
   for(const agent of ['codex','antigravity']){
     const choice=pair?.[agent],list=catalog[agent];
     if(choice===null){selected[agent]=null;continue;}
+    // Keep an existing setting even when the provider's catalog is temporarily unavailable.
+    if(choice?.keep===true && previous?.[agent]){selected[agent]=previous[agent];continue;}
     const model=list?.options.find(m=>m.id===choice?.model);
     const effort=choice?.effort;
     if(!model||(model.efforts.length?!model.efforts.includes(effort):effort!==null))

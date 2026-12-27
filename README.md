@@ -15,9 +15,9 @@
 
 *v3.4.0 with synthetic data. The interface is in Chinese. [See the narrow layout](docs/images/research/compact.png).*
 
-**[Download v3.4.0 for Windows](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/codex-bridges-v3.4.0.zip)** · [SHA-256](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/SHA256SUMS.txt) · [Install or upgrade](#quick-start)
+**[Download v3.5.0 for Windows](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/codex-bridges-v3.5.0.zip)** · [SHA-256](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/SHA256SUMS.txt) · [Install or upgrade](#quick-start)
 
-This release includes experiment records, interrupted task recovery, shared discussion minutes and the updated chat layout.
+Version 3.5.0 adds live role and model settings, separate commander/executor information, and bulk conversation management. All research tools introduced in v3.4.0 remain available.
 
 ## Why Codex Bridges?
 
@@ -37,7 +37,7 @@ A single coding agent can miss its own mistakes. Codex Bridges lets you ask one 
 1. Set your task and acceptance criteria.
 2. Antigravity (or Codex) delegates through MCP.
 3. Codex (or Antigravity) implements the task.
-4. The initiating assistant independently reviews the result.
+4. The selected commander independently reviews the result.
 5. You accept, or return it for another round.
 
 The web monitor and native Windows desktop app share the same local service and data. Closing either window does not stop running bridge tasks.
@@ -52,7 +52,14 @@ The web monitor and native Windows desktop app share the same local service and 
 | Five workflows | Fast execution, plan first, independent analysis, strict supervision, or read-only discussion. |
 | Attachments | Share up to 8 files per message, 24 MB total, with local archiving and delivery status. |
 | Token and loop guard | Track reported usage and pause further automatic dispatch when a configured limit or repeat guard is reached. |
-| Task center | Search, pin, star, archive and export conversations to Markdown or print/PDF. |
+| Task center | Search, pin, star, archive and export conversations; move selected conversations to Trash or restore several at once. |
+| Role and model settings | Choose each assistant’s local CLI model and reasoning effort; change roles without leaving an existing bridge conversation. |
+
+### Change the models or roles at any time
+
+New conversations wait for confirmation of both models and their reasoning effort. Antigravity commands and Codex executes by default. In an existing conversation, open **角色与模型** (Roles & Models), adjust either model, reasoning effort or swap roles, and save. The next execution round uses the new settings; the current round continues unchanged. The right panel displays both assistants’ next-round settings separately from historical execution records. Native chat settings are unaffected.
+
+<p align="center"><img src="docs/images/v3.5/models.png" width="92%" alt="Role, model and reasoning-effort selector with demonstration data"></p>
 
 <p align="center">
   <img src="docs/images/v3.3/versions.png" width="48%" alt="File version diff">
@@ -76,7 +83,9 @@ Open **科研工具** beside the project title. In the example above, you ask fo
 | Compare or challenge results | Use **验收对比** to compare rounds. Type `@互审` for two independent answers and two cross-reviews. This uses four read-only model calls. You still decide whether to accept. |
 | Repeat a check | Save project notes in **项目记忆**, reuse a prompt from **任务模板** or set a read-only check in **定时任务**. Scheduled checks require the local monitor service and use model quota. |
 
-**Manage conversations.** Quote a message or start a read-only branch from it. Use the sidebar **⋯** menu to rename a conversation or move it to Trash. You can restore it there. Permanent deletion defaults to bridge data only. Select linked native sessions individually to remove those as well. Project files stay in place.
+**Manage conversations.** Quote a message or start a read-only branch from it. Use **批量管理** (Bulk management) in the sidebar to select individual conversations or select all eligible visible conversations, then move them to Trash. Open Trash to select and restore multiple conversations together. The **⋯** menu still supports individual actions. Permanent deletion defaults to bridge data only; linked native sessions must be selected individually. Project files stay in place.
+
+<p align="center"><img src="docs/images/v3.5/bulk.png" width="48%" alt="Bulk conversation selection (demo)"><img src="docs/images/v3.5/recycle.png" width="48%" alt="Bulk Trash recovery (demo)"></p>
 
 [Full feature walkthrough (Chinese)](docs/room.md) · [Architecture diagram](docs/images/architecture.png)
 

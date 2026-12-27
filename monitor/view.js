@@ -693,7 +693,7 @@ function showDetails(round){
   [selectedModel(nextLead,upcoming?.[nextLead],round.choosing?'待选择':'CLI 默认'),upcoming?.[nextLead]?.effort||(round.choosing?'待选择':'随 CLI'),
     selectedModel(next,upcoming?.[next],round.choosing?'待选择':'CLI 默认'),upcoming?.[next]?.effort||(round.choosing?'待选择':'随 CLI')].forEach((value,index)=>setText(nextMeta[index],value));
   const lead=commander(round.worker), leadChoice=round.roundModels?.[lead], execChoice=round.roundModels?.[round.worker];
-  [selectedModel(lead,leadChoice,'未记录'),leadChoice?.effort||'未报告',
+  [selectedModel(lead,leadChoice,'未记录')+(leadChoice?' · 已选':''),leadChoice?.effort||'未报告',
     round.model?agentName(round.worker)+' · '+modelDescription(round):selectedModel(round.worker,execChoice,round.status==='running'?'等待启动':'未记录'),
     round.effort||execChoice?.effort||'未报告',round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
     round.created?fullTime(round.created).split('.')[0]:'—',
