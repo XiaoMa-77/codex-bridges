@@ -23,7 +23,7 @@ def run(base):
      result=page.evaluate("""()=>{document.getElementById('theme').click();return {theme:document.documentElement.dataset.theme,stop:document.documentElement.classList.contains('theme-switching'),duration:getComputedStyle(document.querySelector('#feed')).transitionDuration}}""")
      print('theme',result,flush=True);assert result['theme']=='porcelain' and result['stop'] and result['duration']=='0s'
      page.wait_for_timeout(2300);page.screenshot(path=str(base/'QA-V5-Light.png'))
-     for wd,ht in [(1920,1080),(1440,900),(1280,800),(1100,800)]:
+     for wd,ht in [(2560,1370),(1920,1080),(1440,900),(1280,800),(1100,800)]:
       page.set_viewport_size({'width':wd,'height':ht});page.wait_for_timeout(350)
       boxes={k:page.locator(k).bounding_box()['height'] for k in ['header','#presence','#feed']}
       print(wd,ht,boxes,flush=True)
@@ -42,6 +42,11 @@ def run(base):
        t=page.locator('#timings').bounding_box();scroll=page.locator('#inspectorScroll').bounding_box()
        print('timings visible',round(t['y']+t['height'],1),'<=',round(scroll['y']+scroll['height'],1),flush=True)
        assert t['y']+t['height']<=scroll['y']+scroll['height']+1
+      # Wide and tall high-DPI desktops must never stretch compact model cards.
+      assert page.locator('#nextSettings').bounding_box()['height'] <= 168
+      assert page.locator('#metadata .roleFact').evaluate_all("(els)=>els.every(e=>e.getBoundingClientRect().height<=54)")
+      assert page.locator('#metadata dl.roleFacts').evaluate_all("(els)=>els.every(e=>{const a=e.children[0]?.getBoundingClientRect(),b=e.children[1]?.getBoundingClientRect();return !a||!b||b.top-a.bottom<=12})")
+      if wd==2560:page.screenshot(path=str(base/'QA-V5-2560-Light.png'))
       assert page.locator('#metadata .roleFactHead').evaluate_all("(els)=>els.every(e=>Math.abs(e.getBoundingClientRect().right-e.querySelector('.factEffort').getBoundingClientRect().right)<2)")
       print('primary controls',count,'metric dots',len(metrics),'font 14px','footer anchored',flush=True)
       if wd==1280:page.screenshot(path=str(base/'QA-V5-1280-Light.png'))
