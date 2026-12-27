@@ -586,18 +586,8 @@ header #menu{display:inline-flex}
 #members .agentState{font-size:12px;color:var(--muted);line-height:1.45;white-space:nowrap}
 #members [data-role=commander] .agentName{color:var(--ink)}
 #members [data-role=executor] .agentName{color:var(--ink)}
-#inspectorScroll{display:flex;flex-direction:column;gap:11px;overflow:visible;min-width:0;flex:none}
-#inspectorOverview{display:flex;flex-direction:column;gap:11px;flex:none}
-#inspectorOverview section,#inspectorScroll section{flex:none}
 .details{overflow-y:auto;overflow-x:hidden}
-.inspectorTabs{display:flex;align-items:center;gap:5px;padding:3px;flex:none;border:1px solid var(--edge);border-radius:8px;background:var(--well)}
-.inspectorTabs button{flex:1;padding:6px 3px;gap:4px;white-space:nowrap;font-size:12px;color:var(--muted)}
-.inspectorTabs button svg{width:14px;height:14px}
-.inspectorTabs button[aria-selected=true]{color:var(--accent);background:var(--panel);border-radius:6px}
-.tabCount{font-size:10px;color:var(--muted)}
-#inspectorFooter{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 4px;font-size:11px;color:var(--muted)}
-#inspectorAction{font-size:11px;color:var(--accent);white-space:nowrap}
-#inspectorAction svg{width:12px;height:12px}
+.tabCount{font-size:11px;color:var(--muted);font-weight:500}
 #metadata dl.roleFacts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 9px;align-items:baseline;min-width:0;width:100%}
 #metadata dl.roleFacts dt{white-space:nowrap;font-size:12px;color:var(--muted)}
 #metadata dl.roleFacts dd{white-space:normal;overflow-wrap:anywhere;text-align:right;min-width:0;max-width:100%;line-height:1.4;font-size:12px}
@@ -605,12 +595,66 @@ header #menu{display:inline-flex}
 #metadata #nextSettings{padding:12px 10px;margin-bottom:12px}
 #metadata #nextSettings h4{font-weight:650;color:var(--ink)}
 #metadata .roundMore{margin-top:10px}
-#timings{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Wide timing band and compact inspector: no duplicate execution timeline. */
+#workspace>#timings{grid-template-columns:1.42fr repeat(5,minmax(0,1fr));margin:0 var(--pad) 12px;padding:12px 0 19px;gap:0;flex:none;border-radius:12px;background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 5%,var(--panel)),var(--panel) 40%)}
+#timings .metric{padding-inline:clamp(8px,1.1vw,22px);border-left:1px solid var(--edge)}
+#timings .metric.total{border-left:0}
+#timings .metric span{font-size:11px;white-space:nowrap;gap:5px}
 #timings .metric span::before{content:none}
-#timings .metric:is(.queue,.launch,.first,.run) span::before{content:"";width:5px;height:5px;border-radius:2px;background:var(--phase)}
-#timings .metric b{white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
-#timings .metric:nth-child(5){border-left:0}
-#timings .metric.run{border-left:1px solid var(--edge)}
+#timings .metric:is(.queue,.launch,.first,.run) span::before{content:"";width:5px;height:5px;border-radius:2px;background:var(--phase);flex:none}
+#timings .metric b{white-space:nowrap;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.025em;color:var(--ink);margin-top:4px}
+#timings .metric.total b{font-size:clamp(17px,1.4vw,26px);color:var(--accent)}
+#timings #track{bottom:8px}
+.feedTools{display:flex;gap:10px;align-items:center;min-width:0}
+.feedTools #scope{width:92px;padding:2px;flex:none}
+.feedTools #scope button{font-size:11px;height:24px}
+#inspector{padding:7px 10px;gap:7px}
+.inspectorHeading{position:static;padding:2px 4px;font-size:12px;line-height:1.35}
+#inspector section{padding:8px 10px;border-radius:10px}
+#inspector h3{font-size:13px;line-height:1.35;margin-bottom:5px}
+#inspector h3 svg{width:15px;height:15px}
+#inspector #state .bar{min-height:0;height:auto;padding:0;border:0}
+#inspector #steps{margin-top:3px}
+#state .step{min-height:22px;font-size:12px;gap:7px}
+#state .step i{width:16px;height:16px;font-size:10px;flex:none}
+#state .step+.step::before{left:7px;top:-3px;height:6px}
+#state .step time{font-size:10px}
+#inspector #hint{margin-top:4px;padding:4px 6px;font-size:11px;line-height:1.35}
+#inspector #criteria .criterion>button{font-size:12px;padding:3px 0;min-height:24px;gap:6px;align-items:center;line-height:1.35}
+#criteria .criterion b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#criteria .index{font-size:10px;line-height:17px}
+#inspector #criteria .reviewSummary{margin-top:4px;padding:4px 6px;border-radius:7px}
+#criteria .reviewSummaryHead{cursor:pointer;list-style:none;margin:0;gap:5px;line-height:1.35}
+#criteria .reviewSummaryHead::-webkit-details-marker{display:none}
+#criteria .reviewSummaryHead::after{content:"";width:6px;height:6px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-inline:3px}
+#criteria .reviewSummary[open] .reviewSummaryHead::after{transform:rotate(225deg)}
+#criteria .reviewSummaryHead h4{font-size:12px}
+#criteria .reviewSummary[open] #criteriaReviewText{margin-top:8px}
+#inspector #metadata #nextSettings{padding:6px 7px;margin-bottom:5px}
+#inspector #metadata h4,#metadata #nextSettings h4{font-size:12px;margin:0 0 4px;line-height:1.35}
+#inspector #metadata dl.roleFacts{grid-template-columns:max-content minmax(0,1fr) max-content;gap:5px 5px;align-items:start;line-height:1.35}
+#inspector #metadata dl.roleFacts dt{font-size:11px;line-height:1.4}
+#metadata dl.roleFacts dt:nth-of-type(even){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#inspector #metadata dl.roleFacts dd{font-size:11px;line-height:1.4;text-align:left;justify-self:start}
+#inspector #metadata dl.roleFacts dd:nth-of-type(odd){white-space:normal;overflow:visible;overflow-wrap:anywhere;font:600 11px/1.4 var(--mono)}
+#inspector #metadata dl.roleFacts dd:nth-of-type(even){white-space:nowrap;color:var(--muted);justify-self:end}
+#inspector #metadata .roundMore{margin-top:5px;padding-top:4px}
+#inspector #metadata .roundMore summary{font-size:11px;padding:2px 0;line-height:1.35}
+@media(min-width:761px) and (max-height:1000px){#inspector .inspectorHeading{display:none}}
+@media(min-width:761px) and (max-height:850px){
+ #heading{padding-block:10px 9px}
+ #presence{min-height:48px;padding-block:5px 7px}
+ #inspector .inspectorHeading{display:none}
+ #inspector{gap:4px;padding:4px 8px}
+ #inspector section{padding:6px 8px}
+ #state .step{min-height:20px}
+ #state .step+.step::before{height:4px}
+ #workspace>#timings{margin-bottom:5px;padding-top:7px;padding-bottom:15px}
+ #inspector #criteria .criterion>button{min-height:22px;padding-block:2px}
+ #inspector #metadata dl.roleFacts{gap:3px 4px}
+}
+@media(max-width:1100px){#workspace>#timings{margin-inline:12px}.feedTools{gap:5px}.feedTools #scope{width:72px}#timings .metric{padding-inline:7px}#timings .metric b{font-size:13px}}
+@media(max-width:760px){#workspace>#timings{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:7px;margin:0 10px 8px;padding:8px 0 16px}#timings .metric:nth-child(4){border-left:0}#timings .metric b{font-size:12px}#timings .metric.total b{font-size:15px}.feedTools #scope{width:70px}.feedTools #scope button{font-size:10px}}
 @media(min-width:1361px){.composeLine .recipientSelect{width:160px;max-width:160px}}
 #composerModel{width:32px;padding:0;border:1px solid var(--edge);border-radius:7px}
 #composerModel span{display:none}

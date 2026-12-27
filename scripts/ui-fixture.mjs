@@ -11,7 +11,7 @@ const db=openStore(state);
 const now=Date.now();
 const pair={codex:{model:'gpt-6.3-astra',effort:'high'},antigravity:{model:'gemini-4-neon',effort:'high',embedded:true}};
 const specs=[
-  {title:'导航实验复现与结果复核',folder:'Navigation-Research',status:'completed',age:4,assignment:'请复核新一轮导航实验。确认评估协议一致、统计结果可复现，并给出是否进入全量实验的建议。',criteria:'1. 检查评估协议与采样配置一致性。\n2. 核对每轮实验的 SR / SPL 统计。\n3. 输出独立复核结论，不修改实验结果。'},
+  {title:'导航实验复现与结果复核',folder:'Navigation-Research',status:'completed',age:4,assignment:'请复核新一轮导航实验。确认评估协议一致、统计结果可复现，并给出是否进入全量实验的建议。',criteria:'1. 检查评估协议与采样配置一致性。\n2. 核对每轮实验的 SR / SPL 统计。\n3. 输出独立复核结论，不修改实验结果。\n4. 全程只读。'},
   {title:'模型选择与角色切换',folder:'Collaboration',status:'completed',decision:'accept',age:35,assignment:'验证双方模型与思考强度能独立切换。'},
   {title:'科研数据整理',folder:'Dataset',status:'completed',decision:'accept',age:66,assignment:'整理实验明细与汇总统计。'},
   {title:'界面布局与响应式检查',folder:'Workspace-UI',status:'completed',decision:'accept',age:98,assignment:'核对宽屏、笔记本与手机端界面布局。'},

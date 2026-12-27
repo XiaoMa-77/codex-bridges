@@ -86,10 +86,19 @@
         <a id="native" hidden>在 Codex 打开<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
       </div>
       <div id="presence"><div id="members" aria-label="当前轮协作双方与人工决策"></div><div id="meter"></div><button id="gate" hidden></button></div>
+      <section id="timings" class="panel" aria-label="本轮耗时">
+        <div class="metric total" title="从派单到执行结束，含排队和启动，不含验收"><span>本轮用时</span><b>—</b></div>
+        <div class="metric queue" title="从派单到开始启动执行器"><span>排队</span><b>—</b></div>
+        <div class="metric launch" title="从开始启动到进入执行"><span>启动</span><b>—</b></div>
+        <div class="metric first" title="从执行开始到首次文字输出，已计入执行用时"><span>首次输出</span><b>—</b></div>
+        <div class="metric run" title="从进入执行到返回结果"><span>执行用时</span><b>—</b></div>
+        <div class="metric" title="执行结束到登记验收，不计入本轮用时"><span>验收等待</span><b>—</b></div>
+        <div id="track" aria-hidden="true" title="已用时间分布 · 排队 / 启动 / 执行，刻度为首次输出"><i class="queue"></i><i class="launch"></i><i class="run"></i><i class="first" hidden></i></div>
+      </section>
       <div class="grid">
         <article class="panel">
           <div class="bar"><div class="tabs" role="group" aria-label="记录视图"><button id="chat" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg>交流记录</button><button id="events" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行事件</button></div>
-            <button id="follow" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg>跟随更新</button></div>
+            <div class="feedTools"><div id="scope" hidden class="switch" style="--slot:1" role="group" aria-label="时间线范围"><button aria-pressed="false">本轮</button><button aria-pressed="true">全部</button></div><button id="follow" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg>跟随更新</button></div></div>
           <div id="feed" tabindex="0" aria-label="协作记录"></div>
           <button id="jump" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg><span></span></button>
           <form id="composer" hidden>
@@ -112,29 +121,9 @@
         <div class="details" id="inspector">
           <div class="inspectorHeading"><span>协作详情</span><small>本轮会话</small></div>
 
-          <div id="inspectorScroll"><div id="inspectorOverview" role="tabpanel" aria-labelledby="inspectorOverviewTab">
           <section id="state" class="panel"><div class="bar"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>任务进度</h3><span id="badge"></span></div><ol id="steps"></ol><p id="hint" hidden></p><button type="button" id="resumeBtn" class="roomAction" hidden>查看断点并续作</button><button type="button" id="requestReview" hidden>请求一次只读复核</button></section>
+          <section id="criteria" class="panel"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5a1 1 0 0 0-1 1v14h16V6a1 1 0 0 0-1-1h-3M8 11h8m-8 4h5"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg>验收条件 <span id="criteriaCount" class="tabCount" hidden></span></h3><div id="requirements"></div><details id="criteriaReview" class="reviewSummary"><summary class="reviewSummaryHead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 6-3 9-8 11-5-2-8-5-8-11V5z"/><path d="m8 12 3 3 5-6"/></svg><h4>独立复核意见</h4><span id="criteriaReviewState"></span></summary><div id="criteriaReviewText" class="markdown"></div></details></section>
           <section id="metadata" class="panel"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>本轮信息</h3><div id="nextSettings"><h4>下一轮设置 · 可随时修改</h4><dl class="roleFacts"></dl></div><h4 class="roundMetaHeading">本轮记录</h4><dl id="roundMeta" class="roleFacts"></dl><details class="roundMore"><summary>文件权限、轮次与时间</summary><dl id="roundExtra"></dl></details></section>
-          <section id="timings" class="panel" aria-label="本轮耗时">
-        <h3 class="timingTitle">运行耗时</h3>
-        <div class="metric total" title="从派单到执行结束，含排队和启动，不含验收"><span>本轮用时</span><b>—</b></div>
-        <div class="metric queue" title="从派单到开始启动执行器"><span>排队</span><b>—</b></div>
-        <div class="metric launch" title="从开始启动到进入执行"><span>启动</span><b>—</b></div>
-        <div class="metric first" title="从执行开始到首次文字输出，已计入执行用时"><span>首次输出</span><b>—</b></div>
-        <div class="metric run" title="从进入执行到返回结果"><span>执行用时</span><b>—</b></div>
-        <div class="metric" title="执行结束到登记验收，不计入本轮用时"><span>验收等待</span><b>—</b></div>
-        <div id="track" aria-hidden="true" title="已用时间分布 · 排队 / 启动 / 执行，刻度为首次输出"><i class="queue"></i><i class="launch"></i><i class="run"></i><i class="first" hidden></i></div>
-      </section>
-          </div>
-          <div class="inspectorTabs" role="tablist" aria-label="协作详情视图">
-            <button id="inspectorOverviewTab" type="button" role="tab" aria-selected="true" aria-controls="inspectorOverview" data-inspect="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>概览</button>
-            <button id="inspectorCriteriaTab" type="button" role="tab" aria-selected="false" aria-controls="criteria" tabindex="-1" data-inspect="criteria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v15h14V5h-3M9 13l2 2 4-5"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg>验收<span id="criteriaCount" class="tabCount" hidden></span></button>
-            <button id="inspectorEventsTab" type="button" role="tab" aria-selected="false" aria-controls="inspectorTimeline" tabindex="-1" data-inspect="events"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行<span id="timelineCount" class="tabCount" hidden></span></button>
-          </div>
-<section id="criteria" class="panel" role="tabpanel" aria-labelledby="inspectorCriteriaTab"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5a1 1 0 0 0-1 1v14h16V6a1 1 0 0 0-1-1h-3M8 11h8m-8 4h5"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg>验收条件</h3><div id="requirements"></div><div id="criteriaReview" class="reviewSummary"><div class="reviewSummaryHead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 6-3 9-8 11-5-2-8-5-8-11V5z"/><path d="m8 12 3 3 5-6"/></svg><h4>独立复核意见</h4><span id="criteriaReviewState"></span></div><div id="criteriaReviewText" class="markdown"></div></div></section>
-          <section id="inspectorTimeline" class="panel eventPanel" role="tabpanel" aria-labelledby="inspectorEventsTab"><div class="bar"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行时间线 <span id="eventCount"></span></h3><div id="scope" class="switch" role="group" aria-label="时间线范围"><button aria-pressed="true">本轮</button><button aria-pressed="false">全部</button></div></div><div id="activity" tabindex="0" aria-label="执行时间线"></div></section>
-          </div>
-          <div id="inspectorFooter"><span id="inspectorFooterLabel">本轮记录</span><button id="inspectorAction" type="button">查看验收依据<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
         </div>
       </div>
     </section>

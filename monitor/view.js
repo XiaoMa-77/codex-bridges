@@ -23,7 +23,7 @@ const style = r => ['failed','interrupted'].includes(r.status)||r.review==='bloc
 
 const feed=$('feed'), compact=matchMedia('(max-width: 940px)');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let data, requested='', tab='chat', filter='all', allRounds=false, paused=false, connected=false;
+let data, requested='', tab='chat', filter='all', allRounds=true, paused=false, connected=false;
 let timer, etag='', fetching=false, generation=0, toastTimer;
 const pressed=(button,on)=>button.setAttribute('aria-pressed',String(on));
 const setText=(node,value)=>{
@@ -53,30 +53,6 @@ function theme(light){
 }
 theme(readSetting('localStorage','bridges.theme')==='porcelain');
 const inspectorToggle=$('inspectorToggle');
-const inspectorTabs=Array.from(document.querySelectorAll('.inspectorTabs [data-inspect]'));
-const inspectorPanels={overview:$('inspectorOverview'),criteria:$('criteria'),events:$('inspectorTimeline')};
-function inspectView(view,focus=false){
-  for(const btn of inspectorTabs){
-    const selected=btn.dataset.inspect===view;
-    btn.setAttribute('aria-selected',String(selected));btn.tabIndex=selected?0:-1;
-    if(selected&&focus)btn.focus();
-  }
-  const panel=inspectorPanels[view];
-  if(panel){panel.hidden=false;panel.scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});}
-  $('inspectorAction').firstChild.textContent=view==='criteria'?'查看执行记录':view==='events'?'返回本轮概览':'查看验收依据';
-  $('inspectorAction').dataset.target=view==='criteria'?'events':view==='events'?'overview':'criteria';
-  if(view==='events')timeline(true);
-}
-$('inspectorAction').onclick=()=>inspectView($('inspectorAction').dataset.target||'criteria');
-for(const [i,btn] of inspectorTabs.entries()){
-  btn.onclick=()=>inspectView(btn.dataset.inspect);
-  btn.onkeydown=event=>{
-    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-    event.preventDefault();
-    const next=event.key==='Home'?0:event.key==='End'?inspectorTabs.length-1:(i+(event.key==='ArrowRight'?1:-1)+inspectorTabs.length)%inspectorTabs.length;
-    inspectView(inspectorTabs[next].dataset.inspect,true);
-  };
-}
 $('composerModel').onclick=()=>$('modelBtn').click();
 inspectorToggle.onclick=()=>{
   const collapsed=document.body.classList.toggle('inspector-collapsed');
@@ -526,7 +502,7 @@ function renderFeed(){
     setFollow(true);
   }
   const restore=following?null:anchor(feed);
-  const rows=tab==='chat'?chatRows(data.rounds):eventRows(data.rounds,true);
+  const rows=tab==='chat'?chatRows(data.rounds):eventRows(allRounds?data.rounds:data.rounds.slice(-1),allRounds);
   const next=new Set();
   const arrivals=new Set();
   for(const row of rows){
@@ -658,19 +634,6 @@ function eventNode(row,node){
   exit.hidden=row.exit==null;
   if(!exit.hidden)setText(exit,'退出码 '+row.exit+(row.cost!=null?'  ·  进程用时 '+elapsed(row.cost):''));
 }
-function timeline(reset=false){
-  if(!data?.rounds.length)return;
-  const area=$('activity'), rounds=allRounds?data.rounds:data.rounds.slice(-1);
-  const bottom=reset || atBottom(area) && !protectedNode(area);
-  const restore=bottom?null:anchor(area);
-  const rows=eventRows(rounds,allRounds);
-  const count=rows.filter(row=>row.event).length;
-  setText($('eventCount'),count);
-  setText($('timelineCount'),count);$('timelineCount').hidden=!count;
-  reconcile(area,rows,renderRow);
-  if(bottom)area.scrollTop=area.scrollHeight;
-  else restore();
-}
 const stepNodes=Array.from({length:4},()=>{
   const node=el('li','step');
   node.append(el('i'),el('span'),el('time'));
@@ -686,7 +649,7 @@ function metaFields(container,labels){
 }
 function roleFields(container){
   container.classList.add('roleFacts');
-  return metaFields(container,['指挥方模型','指挥方思考强度','执行方模型','执行方思考强度']);
+  return metaFields(container,['指挥方','指挥方思考强度','执行方','执行方思考强度']);
 }
 const nextMeta=roleFields($('nextSettings').querySelector('dl'));
 const metaNodes=[...roleFields($('roundMeta')),...metaFields($('roundExtra'),['文件权限','会话轮次','派单时间','结束时间'])];
@@ -700,7 +663,6 @@ function showDetails(round){
   const badge=$('badge');
   badge.className=style(round);
   setText(badge,status(round));
-  setText($('inspectorFooterLabel'),'第 '+data.rounds.length+' 轮 · '+status(round));
   const worker=round.worker==='antigravity'?'Antigravity':'Codex';
   $('steps').hidden=round.review==='branch';
   const steps=[['已派发任务',round.created],[round.started?worker+' 已启动':'启动 '+worker,round.started],
@@ -777,7 +739,7 @@ function criteria(round){
       button.setAttribute('aria-expanded',String(open));
       clip.inert=!open;
     };
-    setOpen(!(folded.get(key)??(chunks.length>1 && (index!==0 || text.length>=175))));
+    setOpen(!(folded.get(key)??true));
     button.onclick=()=>{folded.set(key,!clip.inert);setOpen(clip.inert);};
     item.append(button,clip);
     container.append(item);
@@ -942,7 +904,6 @@ function draw(){
   else $('native').removeAttribute('href');
   Room.draw(round);
   showDetails(round);
-  timeline(viewKey!==tab+':'+data.rounds[0].id);
   renderFeed();
   showComposer(round);
   stickToLatest();
@@ -1068,11 +1029,12 @@ $('scope').onclick=event=>{
   if(!button)return;
   choose(button);
   allRounds=button===$('scope').lastElementChild;
-  timeline(true);
+  if(data?.rounds.length){viewKey='';renderFeed();stickToLatest();}
 };
 for(const name of ['chat','events'])$(name).onclick=()=>{
   if(tab===name)return;
   tab=name;
+  $('scope').hidden=tab!=='events';
   choose($(name));
   if(data?.rounds.length){renderFeed();showComposer(data.rounds.at(-1));tick();}
 };

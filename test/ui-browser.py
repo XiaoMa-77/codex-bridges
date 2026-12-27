@@ -17,6 +17,9 @@ def run(base):
      page.on('pageerror',lambda e:errors.append(str(e)))
      page.goto(url,wait_until='networkidle');page.locator('#title').wait_for(state='visible')
      expect(page.locator('#pointerFX')).to_have_count(0)
+     expect(page.locator('#inspectorTimeline')).to_have_count(0)
+     assert page.locator('#workspace > #timings').count()==1
+     assert page.locator('#inspector > section').evaluate_all('(els)=>els.map(e=>e.id)')==['state','criteria','metadata']
      expect(page.locator('#events')).to_be_visible()
      page.wait_for_timeout(250);page.screenshot(path=str(base/'QA-Classic-Dark.png'))
      # Verify contrast switches in one layout pass and saved theme is applied before regular view code.
@@ -39,6 +42,10 @@ def run(base):
       assert len(metrics)==4 and all(x!='none' for x in metrics)
       assert page.locator('#composer').is_visible()
       print('classic layout, model rows compact, 4 timing markers',flush=True)
+      panel=page.locator('#inspector').evaluate('(e)=>({height:e.clientHeight,scroll:e.scrollHeight})')
+      print('inspector',panel,flush=True)
+      assert panel['scroll']<=panel['height']+2, panel
+      assert page.locator('#criteriaReview').get_attribute('open') is None
       if wd==1280:page.screenshot(path=str(base/'QA-Classic-1280-Light.png'))
      # Original direct project actions retain their capabilities.
      page.set_viewport_size({'width':1440,'height':900})
@@ -73,16 +80,21 @@ def run(base):
      page.locator('#recipient-trigger').click();page.locator('#recipient-trigger').press('ArrowDown');page.locator('#recipient-trigger').press('Enter')
      assert page.locator('#myMessage').input_value().startswith('@')
      page.locator('#myMessage').fill('')
-     # Classic central events tab and the retained right execution/scoping actions.
+     # One execution-event entry, with all/current scope retained centrally.
      page.locator('#events').click();expect(page.locator('#events')).to_have_attribute('aria-pressed','true')
+     expect(page.locator('#scope')).to_be_visible()
      expect(page.locator('#feed')).to_contain_text('检查实验配置')
-     page.locator('#chat').click();expect(page.locator('#composer')).to_be_visible()
-     page.locator('#inspectorEventsTab').click();expect(page.locator('#activity')).to_contain_text('检查实验配置')
+     page.locator('#scope button').first.click();expect(page.locator('#scope button').first).to_have_attribute('aria-pressed','true')
+     expect(page.locator('#feed')).to_contain_text('检查实验配置')
      page.locator('#scope button').last.click();expect(page.locator('#scope button').last).to_have_attribute('aria-pressed','true')
+     page.locator('#chat').click();expect(page.locator('#composer')).to_be_visible();expect(page.locator('#scope')).not_to_be_visible()
      page.locator('#inspectorToggle').click();page.wait_for_timeout(320);expect(page.locator('#inspectorToggle')).to_have_attribute('aria-expanded','false')
      page.locator('#inspectorToggle').click();page.wait_for_timeout(320);expect(page.locator('#inspectorToggle')).to_have_attribute('aria-expanded','true')
-     page.locator('#inspectorCriteriaTab').click();expect(page.locator('#criteria')).to_contain_text('检查评估协议')
-     page.locator('#inspectorOverviewTab').click()
+     page.locator('#criteria .criterion button').first.click();expect(page.locator('#criteria .criterion button').first).to_have_attribute('aria-expanded','true')
+     expect(page.locator('#criteria')).to_contain_text('检查评估协议')
+     page.locator('#criteria .criterion button').first.click()
+     page.locator('#criteriaReview summary').click();expect(page.locator('#criteriaReviewText')).to_be_visible()
+     page.locator('#criteriaReview summary').click()
      # Compact sidebar batch controls still work.
      page.locator('#batchToggle').click()
      for name in ['模型选择与角色切换','科研数据整理']:page.get_by_role('checkbox',name='选择 '+name,exact=True).check()
