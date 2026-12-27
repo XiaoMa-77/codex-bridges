@@ -2,7 +2,7 @@
 <h1 align="center">Codex Bridges</h1>
 <p align="center"><strong>One AI builds. Another checks. You decide.</strong></p>
 <p align="center">Connect OpenAI Codex and Google Antigravity in a local, human-supervised coding workflow on Windows.</p>
-<p align="center"><a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">Download for Windows</a> · <a href="#quick-start">Quick start</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">Stable release</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip">Download main ZIP</a> · <a href="#quick-start">Quick start</a> · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center">
   <a href="https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml"><img src="https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest"><img src="https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges" alt="Latest release"></a>
@@ -11,9 +11,11 @@
   <img src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js" alt="Node.js 24+">
 </p>
 
-![Codex Bridges v3.3.0 collaboration workspace: three-party discussion, independent review and pending human acceptance](docs/images/v3.3/acceptance.png)
+![Codex, Antigravity and a human reviewing a validation run, with the experiment record and the chat composer visible](docs/images/research/workspace.png)
 
-*Actual v3.3.0 interface with synthetic demo tasks. The interface is currently in Chinese.*
+*Current main branch with synthetic data. The interface is in Chinese. [See the narrow layout](docs/images/research/compact.png).*
+
+**Want the research tools shown here?** [Download main as a ZIP](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip) and follow the [installation steps](#quick-start). The v3.3.0 release predates these tools.
 
 ## Why Codex Bridges?
 
@@ -28,7 +30,7 @@ A single coding agent can miss its own mistakes. Codex Bridges lets you ask one 
 
 ![30-second tour of the v3.3.0 interface with demonstration data](docs/images/v3.3/workflow-tour.gif)
 
-*Illustrative UI walkthrough using demo records, not a live model-run recording.*
+*This 30-second tour shows the v3.3.0 interface using demo records.*
 
 1. Set your task and acceptance criteria.
 2. Antigravity (or Codex) delegates through MCP.
@@ -55,11 +57,24 @@ The web monitor and native Windows desktop app share the same local service and 
   <img src="docs/images/v3.3/settings.png" width="48%" alt="Workflow settings and usage reminders">
 </p>
 
-**Experiment records and recovery (source build)** · Export per-round metadata as JSON and extractive shared discussion minutes as Markdown. Resume a failed or interrupted round after checking the saved progress. Recovering an actual training state requires a checkpoint saved by the experiment. [Details (Chinese)](docs/room.md#实验复现断点续作和讨论纪要)
+## Research tools on main
 
-**Research tools (source build)** · Open 科研工具 to compare rounds, maintain project notes, reuse prompts or schedule read-only checks. Use `@互审` for two independent answers followed by two peer reviews. The local monitor must be running for scheduled checks. [Usage and limits (Chinese)](docs/room.md#科研工具与定时任务)
+Open **科研工具** beside the project title. In the example above, you ask for the seed and command before accepting a result. Click **实验记录** in the reply to open that particular round.
 
-**Session management (source build)** · Use the sidebar ⋯ menu to rename, pin, star, archive or move a conversation to Trash. Permanent deletion defaults to local bridge data only. Select individual linked native sessions to remove those as well. Project files stay in place.
+<p align="center">
+  <a href="docs/images/research/experiment.png"><img src="docs/images/research/experiment.png" width="48%" alt="Run details with environment, command, seed, parameters and checkpoint"></a>
+  <a href="docs/images/research/minutes.png"><img src="docs/images/research/minutes.png" width="48%" alt="Discussion minutes with references to shared messages"></a>
+</p>
+
+| Goal | How to do it |
+| --- | --- |
+| Reproduce a run | In **实验复现**, check system metadata, the assistant's report and your own notes separately. Save edits before exporting JSON. Drafts survive switching rounds and tools within the dialog. |
+| Continue interrupted work | In **断点续作**, check the last progress message, worker and permissions. Confirm to start a new round. Training can resume from a particular step only if the experiment saved a usable checkpoint. |
+| Keep a record of the discussion | **讨论纪要** extracts confirmed decisions, possible agreements, risks and follow-ups from shared messages locally. It excludes directed discussions. Check the references and export Markdown. |
+| Compare or challenge results | Use **验收对比** to compare rounds. Type `@互审` for two independent answers and two cross-reviews. This uses four read-only model calls. You still decide whether to accept. |
+| Repeat a check | Save project notes in **项目记忆**, reuse a prompt from **任务模板** or set a read-only check in **定时任务**. Scheduled checks require the local monitor service and use model quota. |
+
+**Manage conversations.** Quote a message or start a read-only branch from it. Use the sidebar **⋯** menu to rename a conversation or move it to Trash. You can restore it there. Permanent deletion defaults to bridge data only. Select linked native sessions individually to remove those as well. Project files stay in place.
 
 [Full feature walkthrough (Chinese)](docs/room.md) · [Architecture diagram](docs/images/architecture.png)
 
@@ -67,7 +82,7 @@ The web monitor and native Windows desktop app share the same local service and 
 
 **Requirements:** Windows with a writable non-system NTFS fixed drive; PowerShell 7; Node.js 24+; signed-in Codex CLI and Antigravity; a supported signed-in agy.exe for bidirectional delegation. The desktop app also requires .NET Framework 4.8 and Microsoft Edge WebView2 Runtime.
 
-1. Download the ZIP from the [latest release](https://github.com/XiaoMa-77/codex-bridges/releases/latest), then extract it completely onto a non-system drive.
+1. Choose [main ZIP](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip) for the features pictured above or the [latest release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) for a tagged build. Extract the entire ZIP onto a non-system drive.
 2. Run `Install-Full.cmd` and select the project folders you authorize. It installs the bridge, web monitor and native desktop app.
 3. Reopen your AI clients. Open the **Codex Bridges** desktop shortcut, or run `Open-Monitor.cmd` for the browser.
 
@@ -93,7 +108,7 @@ Start with a project you explicitly authorized. To test connectivity without spe
 
 Copy this into your own AI coding assistant:
 
-> Help me install and verify Codex Bridges on my Windows PC from https://github.com/XiaoMa-77/codex-bridges/releases/latest. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
+> Help me install and verify Codex Bridges on my Windows PC from the main branch of https://github.com/XiaoMa-77/codex-bridges. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
 
 ## How it works
 

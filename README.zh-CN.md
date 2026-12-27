@@ -4,7 +4,7 @@
 
 <p align="center"><strong>一个 AI 执行，另一个 AI 独立复核，最终由你决定。</strong></p>
 
-<p align="center"><a href="README.md">English</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">下载最新版</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">正式版</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip">下载 main 源码包</a></p>
 
 [![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges?color=0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
@@ -17,6 +17,12 @@
 
 一个助手负责编写代码，另一个助手独立检查，发现问题就退回修改，最终由你确认验收。Codex Bridges 将 Codex 与 Antigravity 的本地 CLI 双向连接起来，让你保留原生客户端，并通过同一个网页或桌面 App 掌握协作进程。
 
+![三方交流、实验记录入口、任务进度和底部验收框](docs/images/research/workspace.png)
+
+*当前 main 分支的监看页，使用模拟数据。[查看窄屏布局](docs/images/research/compact.png)。*
+
+**要使用图中的科研工具，请[下载 main 源码包](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip)。** v3.3.0 正式版尚未包含这些功能。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。[查看安装条件](docs/setup.md)
+
 | 发起端 | 在新会话里输入 | 执行端 |
 | --- | --- | --- |
 | Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
@@ -24,17 +30,30 @@
 
 **三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过「协作设置」切换项目模式、管理用量提醒和导出记录。「文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
 
-**实验记录与续作（源码版）** · 在「科研工具」按轮查看和导出实验记录，补充种子、参数与检查点，或将讨论纪要导出为 Markdown。失败或中断后，点击「查看断点并续作」核对进度、权限和执行方，再确认派单。[操作与限制](docs/room.md#实验复现断点续作和讨论纪要)
+## 科研工具
 
-**科研协作（源码版）** · 在项目标题旁打开「科研工具」，可对照验收记录、保存项目记忆、套用科研模板，或设定只读检查。聊天框选择 `@互审` 让双方先独立分析再交叉复核。消息旁可引用或创建只读分支。[科研工具与定时任务](docs/room.md#科研工具与定时任务)
+在项目标题旁点击 **科研工具**。以上图为例，收到准确率后，你可以先追问随机种子和复现命令。点击回复里的 **实验记录**，就能直接核对这一轮的数据，再决定是否验收。
+
+<p align="center">
+  <a href="docs/images/research/experiment.png"><img src="docs/images/research/experiment.png" width="48%" alt="实验复现，展示环境、命令、参数、随机种子和检查点"></a>
+  <a href="docs/images/research/minutes.png"><img src="docs/images/research/minutes.png" width="48%" alt="讨论纪要，按来源列出共识、风险和后续建议"></a>
+</p>
+
+| 想做什么 | 在监看页怎么操作 |
+| --- | --- |
+| 复现实验 | 在 **实验复现** 选择轮次，分别核对系统记录、助手报告和人工补录。切换工具或轮次会保留窗口内的补录草稿，刷新页面或导出 JSON 前请先保存。 |
+| 从中断处继续 | 任务失败或中断后，打开 **断点续作**，核对进度、执行方和权限，再确认发起新一轮。要从某一步继续训练，实验本身需要保留可用的检查点。 |
+| 留下讨论纪要 | **讨论纪要** 在本机从共享发言中摘录用户决定、共识线索、分歧和后续建议，排除定向讨论。可按消息编号核对原文，导出 Markdown。 |
+| 对照结果、交叉复核 | 打开 **验收对比** 比较前后两轮。在聊天框输入 `@互审` 可让双方独立回答、互相复核，共 4 次只读调用。最终仍由你验收。 |
+| 重复使用检查流程 | 在 **项目记忆** 保存已确认的依据，在 **任务模板** 复用提示词。**定时任务** 可安排只读检查，需要本机监看服务运行，并会使用模型额度。 |
+
+[实验记录、续作和纪要指南](docs/room.md#实验复现断点续作和讨论纪要) · [引用、只读分支与定时任务](docs/room.md#科研工具与定时任务)
 
 **会话管理（源码版）** · 左侧会话「⋯」可重命名、置顶、收藏、归档或删除。删除后可以在回收站恢复。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
 
-**快速部署（网页 + 桌面 App）** · [下载最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 中的版本 ZIP，完整解压后双击 `Install-Full.cmd`，选择现有项目目录。需要 Windows、PowerShell 7、Node.js 24+、.NET Framework 4.8、WebView2 Runtime、已登录的 Codex CLI 和 Antigravity，以及可写的非系统 NTFS 固定盘；双向使用还需要已登录且支持流式输入的 `agy.exe`。仅需要网页时使用 `Install.cmd`。详见[安装与检查](docs/setup.md)和[双向共享指南](docs/sharing.md)。
-
 桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
 
-[安装与项目授权](docs/setup.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
+[安装与项目授权](docs/setup.md) · [双向共享指南](docs/sharing.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
 
 ## v3.3.0 协作演示
 
@@ -64,7 +83,7 @@
 
 首次使用推荐完整安装。Windows 机器需提前装好 PowerShell 7、Node.js 24+、Codex CLI、Antigravity（双向委派还需 agy.exe），在自己的账号中登录两边软件；桌面 App 需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。至少有一个可写的非系统 NTFS 固定盘。
 
-1. 从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并解压到非系统盘，也可使用 Git 克隆。
+1. 下载 [main 源码包](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip) 或[正式版 ZIP](https://github.com/XiaoMa-77/codex-bridges/releases/latest)，完整解压到非系统盘。使用科研工具请选择 main。
 2. 在解压后的仓库根目录运行：
 
     .\Install-Full.cmd
