@@ -1,4 +1,4 @@
-# AgentBridge One Desktop
+# Agent One Desktop
 
 原生 Windows 窗口通过 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) 直接加载同一套本机监看页面；不复制 HTML、CSS、JS，也不另建任务数据库。窗口适配高 DPI、大小调整、深浅主题、文件下载和动态特效。关闭桌面窗口不会停止模型任务。
 

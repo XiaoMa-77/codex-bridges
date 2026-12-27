@@ -85,7 +85,7 @@ function taskView(row, job, detail) {
     workflow:row.workflow, gate:row.gate, tokens:row.tokens,
     paused:!!db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused,
     ...(detail?{discussion:db.prepare("SELECT kind,body,at FROM messages WHERE task_id=? AND (kind LIKE 'ask:all:%' OR kind LIKE 'reply:all:%') ORDER BY rowid DESC LIMIT 8").all(row.id).reverse()}:{}),
-    ...(choosing?{requiresModelSelection:true,nextAction:'Wait for the user to select the two models and collaboration roles in AgentBridge One (formerly Codex Bridges). Do not redispatch.'}:{}),
+    ...(choosing?{requiresModelSelection:true,nextAction:'Wait for the user to select the two models and collaboration roles in Agent One (formerly Codex Bridges). Do not redispatch.'}:{}),
     phase: choosing?'choosing':row.status === 'running' ? row.phase ?? 'running' : row.status,
     createdAt: row.created ?? row.updated,
     reviewStatus: reviewState(row),

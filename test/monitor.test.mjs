@@ -33,11 +33,11 @@ test('local monitor respects project roots, authentication, live updates and sco
   assert.equal(new Uint8Array(await favicon.arrayBuffer())[2],1);
   const page=await (await fetch(origin+'/')).text();
   assert.match(page,/src="\/brand.svg"/);
-  assert.match(page,/AgentBridge One/);
+  assert.match(page,/Agent One/);
   assert.match(page,/href="\/one.css"/);
   const theme=await fetch(origin+'/one.css');
   assert.match(theme.headers.get('content-type'),/^text\/css/);
-  assert.match(await theme.text(),/AgentBridge One/);
+  assert.match(await theme.text(),/Agent One/);
   assert.match(page,/src="\/theme-init.js"/);
   assert.match(page,/src="\/select-ui.js"/);
   for(const name of ['theme-init.js','select-ui.js']){

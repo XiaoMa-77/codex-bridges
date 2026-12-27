@@ -7,7 +7,7 @@ if(!$InstallRoot){
     $InstallRoot=Split-Path -Parent $config.mcpServers.codex_bridge.args[3]
 }
 $root=(Resolve-Path -LiteralPath $InstallRoot).Path
-if([IO.Path]::GetPathRoot($root) -eq [IO.Path]::GetPathRoot($env:SystemRoot) -or !(Test-Path -LiteralPath (Join-Path $root 'bridge\monitor.mjs'))){throw 'Install AgentBridge One on a non-system drive before installing the desktop app.'}
+if([IO.Path]::GetPathRoot($root) -eq [IO.Path]::GetPathRoot($env:SystemRoot) -or !(Test-Path -LiteralPath (Join-Path $root 'bridge\monitor.mjs'))){throw 'Install Agent One on a non-system drive before installing the desktop app.'}
 $cache=Join-Path $root 'desktop-sdk'
 $desktop=Join-Path $root 'desktop'
 New-Item -ItemType Directory -Path $cache,$desktop -Force|Out-Null
@@ -42,12 +42,15 @@ Copy-Item -LiteralPath $icon -Destination (Join-Path $desktop 'CodexBridges.ico'
 if($Shortcut){
     $shell=New-Object -ComObject WScript.Shell
     $shortcutDir=[Environment]::GetFolderPath('Desktop')
-    $oldShortcut=Join-Path $shortcutDir 'Codex Bridges.lnk'
-    $newShortcut=Join-Path $shortcutDir 'AgentBridge One.lnk'
+    $newShortcut=Join-Path $shortcutDir 'Agent One.lnk'
     $target=Join-Path $desktop 'CodexBridges.exe'
-    # Rename only the old shortcut owned by this installation; preserve unrelated links.
-    if ((Test-Path -LiteralPath $oldShortcut) -and !(Test-Path -LiteralPath $newShortcut)) {
-        if ($shell.CreateShortcut($oldShortcut).TargetPath -eq $target) {
+    # Migrate only a shortcut owned by this installation; preserve unrelated links.
+    if ((Test-Path -LiteralPath $newShortcut) -and $shell.CreateShortcut($newShortcut).TargetPath -ne $target) {
+        throw 'Agent One shortcut already belongs to another application.'
+    }
+    foreach($oldName in 'AgentBridge One.lnk','Codex Bridges.lnk'){
+        $oldShortcut=Join-Path $shortcutDir $oldName
+        if ((Test-Path -LiteralPath $oldShortcut) -and !(Test-Path -LiteralPath $newShortcut) -and $shell.CreateShortcut($oldShortcut).TargetPath -eq $target) {
             Move-Item -LiteralPath $oldShortcut -Destination $newShortcut
         }
     }

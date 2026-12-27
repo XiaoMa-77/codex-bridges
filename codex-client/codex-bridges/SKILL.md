@@ -1,6 +1,6 @@
 ---
 name: codex-bridges
-description: 仅在用户本次明确选择 AgentBridge One（原 Codex Bridges）并要求从 Codex 委派、监督或验收 Antigravity 时使用。通过本机 codex_bridges MCP 管理任务和附件。
+description: 仅在用户本次明确选择 Agent One（原 Codex Bridges）并要求从 Codex 委派、监督或验收 Antigravity 时使用。通过本机 codex_bridges MCP 管理任务和附件。
 ---
 
 # Codex 指挥 Antigravity

@@ -187,7 +187,7 @@ const Room=(()=>{
     for(const task of data.tasks){
       const key=task.id, state=task.status==='failed'||task.status==='interrupted'?'执行异常':task.gate&&['authorize','review','approve','retry'].includes(task.gate)?gates[task.gate]:task.needsInput?'需要你的意见':task.review==='awaiting_user'?'等待你验收':null;
       if(previous&&state&&notices.get(key)!==state&&readSetting('localStorage','bridges.alerts')==='on'&&window.Notification?.permission==='granted'){
-        try{const note=new Notification('AgentBridge One · '+state,{tag:key,body:'打开任务中心查看进度'});note.onclick=()=>{window.focus();selectTask(key);};}catch{}
+        try{const note=new Notification('Agent One · '+state,{tag:key,body:'打开任务中心查看进度'});note.onclick=()=>{window.focus();selectTask(key);};}catch{}
       }
       notices.set(key,state);
     }

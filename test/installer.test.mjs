@@ -23,7 +23,7 @@ test('Windows installer copies every browser asset referenced by the monitor', (
 
 test('new desktop shortcut is branded while native executable and MCP commands stay compatible', () => {
   const installer = read('desktop-host/install-desktop.ps1');
-  assert.match(installer, /'AgentBridge One\.lnk'/u);
+  assert.match(installer, /'Agent One\.lnk'/u);
   assert.match(installer, /'CodexBridges\.exe'/u);
   assert.match(read('README.md'), /\$codex-bridges/u);
   assert.match(read('README.zh-CN.md'), /\/codex_bridges/u);

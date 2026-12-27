@@ -78,7 +78,7 @@ async function openExecutor() {
       try { socket = await connect(); } catch { /* The detached service can still be starting. */ }
     }
   }
-  if (!socket) throw new Error('Could not connect to the local AgentBridge One executor.');
+  if (!socket) throw new Error('Could not connect to the local Agent One executor.');
   return socket;
 }
 
