@@ -89,7 +89,7 @@ const Room=(()=>{
     const {match}=addressing();
     const who=match?.[1].toLowerCase();
     $('recipient').value=match?'@'+(names[who]||'全部')+' ':'';
-    $('recipient').options[0].textContent=names[r.worker]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
+    $('recipient').options[0].textContent=names[r.status==='running'?r.worker:(data.nextWorker||r.worker)]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
     $('recipient').disabled=$('attachFile').disabled=posting;
     setText($('hold'),room().paused?'继续协作':'暂停派单');
     $('picked').hidden=!list.length;

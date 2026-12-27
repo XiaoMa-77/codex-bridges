@@ -10,26 +10,31 @@ const ModelPicker=(()=>{
   const levels={none:'关闭',minimal:'最低',low:'低',medium:'中',high:'高',xhigh:'超高',max:'最大',ultra:'极高',persistent:'持续'};
   const level=id=>id?(levels[id]||id)+' · '+id:'随 CLI';
   const shown=new Set();
-  let task,version=0;
+  let task,version=0,openWasChoosing=false;
   function open(round){
     const dialog=$('modelDialog'),start=$('modelStart'),status=$('modelStatus'),cards=$('modelCards');
     const seq=++version,editing=round.choosing,pair={};
     const worker=$('modelWorker'),roles={};
-    worker.disabled=!editing;
-    worker.value=editing?'codex':round.worker;
-    worker.onchange=()=>{for(const [agent,node] of Object.entries(roles))setText(node,worker.value===agent?'执行方':'指挥方');};
+    const before=data.nextWorker||round.worker;
+    openWasChoosing=editing;
+    worker.disabled=false;
+    worker.value=editing?'codex':before;
+    worker.onchange=()=>{for(const [agent,node] of Object.entries(roles))setText(node,worker.value===agent?'执行方':'指挥方');ready();};
+    $('swapRole').onclick=()=>{worker.value=worker.value==='codex'?'antigravity':'codex';worker.onchange();};
     task=round.id;
     shown.add(task);
     const selected=data.tasks.find(t=>t.id===task);
     setText($('modelProject'),(selected.title||project(selected.project))+' · '+selected.project);
-    setText($('modelTitle'),editing?'选择会话模型':'本会话的模型设置');
+    setText($('modelTitle'),editing?'选择会话模型与角色':'切换协作角色 / 查看模型');
     setText($('modelLater'),editing?'稍后选择':'关闭');
-    setText(status,editing?'确认前不会启动任务。后续轮次沿用本次选择。':'新建会话时可重新选择模型。实际执行信息见「本轮信息」。');
+    const busy=round.status==='running';
+    setText(status,editing?'确认前不会启动任务。之后可以随时切换角色。':busy?'当前轮由 '+names[round.worker]+' 继续执行。更换角色将在下一执行轮生效，原会话与历史保留。':'切换后下一条执行指令将由新的执行方接手，同一会话保留。');
     cards.replaceChildren();
-    start.hidden=!editing;
+    start.hidden=false;
+    setText(start,editing?'确认并继续':'保存角色切换');
     start.disabled=true;
     $('modelLater').onclick=()=>dialog.close();
-    function ready(){start.disabled=!Object.keys(names).every(agent=>pair[agent]!==undefined);}
+    function ready(){start.disabled=editing?!Object.keys(names).every(agent=>pair[agent]!==undefined):worker.value===before;}
     for(const [agent,name] of Object.entries(names)){
       const card=el('section','modelCard'),head=el('div'),hint=el('small');
       roles[agent]=el('span','',worker.value===agent?'执行方':'指挥方');
@@ -99,25 +104,22 @@ const ModelPicker=(()=>{
       if(start.disabled||task!==round.id)return;
       start.disabled=true;
       try{
-        await Room.post('models',{pair,worker:worker.value},round.id);
-        if(version===seq){dialog.close();selectTask(round.id);toast('模型已确认');}
+        await Room.post(editing?'models':'roles',editing?{pair,worker:worker.value}:{worker:worker.value,expectedWorker:before},round.id);
+        if(version===seq){dialog.close();selectTask(round.id);toast(editing?'模型与角色已确认':'角色已切换，下一执行轮生效');}
       }catch(e){if(version===seq){setText(status,e.message);ready();}}
     };
     dialog.showModal();
   }
   function draw(round){
     const dialog=$('modelDialog'),btn=$('modelBtn');
-    const waiting=data.tasks.find(t=>t.choosing);
     btn.hidden=!round;
-    if(dialog.open&&(round?.id!==task||!round?.choosing&&!$('modelStart').hidden))dialog.close();
+    if(dialog.open&&(round?.id!==task||openWasChoosing&&!round?.choosing))dialog.close();
     if(!round)return;
-    const pending=round.choosing||waiting;
-    setText(btn.lastChild,pending?'选择模型':'会话模型');
-    btn.classList.toggle('pending',!!pending);
-    btn.onclick=()=>{
-      if(!round.choosing&&waiting){shown.delete(waiting.id);selectTask(waiting.id);}
-      else open(round);
-    };
+    const pending=round.choosing,current=round.worker,next=data.nextWorker||current;
+    setText(btn.lastChild,pending?'选择模型':next!==current?'角色已切换':'角色与模型');
+    btn.title=pending?'选择两端模型和角色':(next===current?'当前执行方：':'下一轮执行方：')+names[next]+'；点击可随时交换角色';
+    btn.classList.toggle('pending',!!pending||next!==current);
+    btn.onclick=()=>open(round);
     if(round.choosing&&!shown.has(round.id)&&!document.querySelector('dialog[open]'))open(round);
   }
   return {draw};

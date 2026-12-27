@@ -205,3 +205,25 @@ test('model confirmation is authenticated, rejects invalid roles, and atomically
   assert.equal(snapshot.rounds[0].choosing,false);
   assert.equal(snapshot.models.antigravity.model,'antigravity-fixture');
 });
+
+test('role switch can be saved on a legacy or active conversation, rejects stale changes and preserves the current task',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'role-change-')),db=openStore(state);
+  const id='00000000-0000-4000-8000-000000000778';
+  reserveTask(db,{id,project:state,key:state,conversation:id,mode:'read-only',worker:'codex',owner:'test',criteria:null,requestId:null,requestHash:null},'legacy running');
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[state],codex:'mock-codex',agy:'mock-agy'}));
+  t.after(async()=>{const closed=once(server,'close');server.close();await closed;db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});});
+  const auth={Authorization:'Bearer '+token,Origin:origin,'Content-Type':'application/json'};
+  const post=(payload,headers=auth)=>fetch(origin+'/discussion',{method:'POST',headers,body:JSON.stringify({taskId:id,action:'roles',...payload})});
+  const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+  assert.equal((await post({worker:'antigravity',expectedWorker:'codex'},{})).status,401);
+  assert.equal((await post({worker:'other',expectedWorker:'codex'})).status,409);
+  assert.equal((await post({worker:'antigravity',expectedWorker:'codex'})).status,200);
+  assert.equal(row().worker,'codex');
+  assert.equal(row().status,'running');
+  assert.equal((await post({worker:'codex',expectedWorker:'codex'})).status,409);
+  const data=await (await fetch(origin+'/api?task='+id,{headers:auth})).json();
+  assert.equal(data.nextWorker,'antigravity');
+  assert.equal(data.rounds[0].worker,'codex');
+  assert.equal((await post({worker:'codex',expectedWorker:'antigravity'})).status,200);
+  assert.equal(db.prepare("SELECT next_worker FROM rooms WHERE id=?").get(id).next_worker,'codex');
+});

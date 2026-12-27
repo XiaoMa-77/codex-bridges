@@ -1,4 +1,4 @@
-import {modelCatalog,readModels,confirmModels,validatePair} from './models.mjs';
+import {modelCatalog,readModels,confirmModels,validatePair,nextWorker,switchWorker} from './models.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 import { statSync, createReadStream, readFileSync, existsSync, realpathSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -68,7 +68,7 @@ export function snapshot(db, roots, requested, search='') {
   if (!selected) return { tasks, rounds:[],...hidden };
   const hasLog = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get();
   const messages = hasLog && db.prepare('SELECT m.rowid AS seq,at,kind,body,d.request FROM messages m LEFT JOIN deliveries d ON d.message=m.rowid WHERE task_id=? ORDER BY m.rowid');
-  const rounds = db.prepare('SELECT t.*,c.thread_id FROM tasks t LEFT JOIN conversations c ON c.id=t.conversation_id WHERE t.conversation_id=? ORDER BY t.rowid')
+  const rounds = db.prepare('SELECT t.*,t.native_thread AS thread_id FROM tasks t WHERE t.conversation_id=? ORDER BY t.rowid')
     .all(selected.conversation).filter(r=>r.project===selected.project).map(r=>({
       choosing:selected.choosing&&r.id===selected.id,effort:r.effort,modelSource:r.model_source,gate:r.gate,workflow:r.workflow,tokens:r.tokens,versions:JSON.parse(r.versions||'null'),
       preference:db.prepare('SELECT workflow FROM preferences WHERE project=?').get(r.project_key)?.workflow,
@@ -85,7 +85,7 @@ export function snapshot(db, roots, requested, search='') {
       error:r.error, evidence:r.evidence, feedback:r.feedback, activity:JSON.parse(r.activity || '[]'),
       thread:r.worker!=='antigravity' && idPattern.test(r.thread_id) ? r.thread_id : null,
     }));
-  return { tasks, rounds, models:readModels(db,selected.conversation),selected:selected.id,...hidden };
+  return { tasks, rounds, models:readModels(db,selected.conversation),nextWorker:nextWorker(db,db.prepare('SELECT * FROM tasks WHERE id=?').get(selected.id)),selected:selected.id,...hidden };
 }
 
 // Forward only an authenticated, persisted user message. No arbitrary tool or executable from HTTP.
@@ -172,6 +172,12 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
           if(['rename','trash','recover'].includes(input.action))
             return reply(200,JSON.stringify(manageSession(db,state,row,input)));
           if(deleted(db,row.conversation_id))return reply(404,'{}');
+          if(input.action==='roles'){
+            if(!['codex','antigravity'].includes(input.worker)||input.worker==='antigravity'&&!settings.agy||input.worker==='codex'&&!settings.codex)
+              throw Error('所选执行方 CLI 未配置。');
+            switchWorker(db,row,input.worker,input.expectedWorker);
+            return replyTask();
+          }
           if(input.action==='models'){
             if(readModels(db,row.conversation_id)!=='pending')throw Error('当前会话无需选择模型。');
             if(input.agent)return reply(200,JSON.stringify(await catalog(settings,input.agent)));
@@ -201,7 +207,8 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
               configure(db,row,{field:'paused',value:text==='暂停'});return replyTask();
             }
             if(getPaused(db,row))throw Error('协作已暂停，发送“继续”可恢复。');
-            const {recipient,question,discuss,cross}=route(row,text);
+            const effective=row.status==='running'?row:{...row,worker:nextWorker(db,row)};
+            const {recipient,question,discuss,cross}=route(effective,text);
             if(input.files)await stageFiles(db,state,row,input.messageId,input.files);
             if(discuss){
               queueConsult(db,row,input.messageId,recipient,question,false,cross);

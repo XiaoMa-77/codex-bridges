@@ -124,9 +124,9 @@
   <dialog id="modelDialog" class="roomDialog" aria-labelledby="modelTitle">
     <div class="dialogTitle"><h2 id="modelTitle">选择会话模型</h2><button data-close aria-label="关闭模型选择">×</button></div>
     <p id="modelProject"></p>
-    <label id="modelRoleLabel" for="modelWorker">协作分工<select id="modelWorker"><option value="codex">Antigravity 指挥 · Codex 执行（默认）</option><option value="antigravity">Codex 指挥 · Antigravity 执行</option></select></label>
+    <label id="modelRoleLabel" for="modelWorker"><span>协作分工 <button id="swapRole" type="button">⇄ 交换角色</button></span><select id="modelWorker"><option value="codex">Antigravity 指挥 · Codex 执行（默认）</option><option value="antigravity">Codex 指挥 · Antigravity 执行</option></select></label>
     <div id="modelCards"></div>
-    <p id="modelScope">仅影响本会话中由桥接启动的执行、讨论与复核。原生聊天窗口继续使用各自的设置。</p>
+    <p id="modelScope">角色切换不会中断当前轮，也不会改变旧轮的历史记录。原生聊天窗口继续使用各自的设置。</p>
     <p id="modelStatus" role="status"></p>
     <div class="buttons"><button id="modelLater">稍后选择</button><button id="modelStart" disabled>确认并继续</button></div>
   </dialog>

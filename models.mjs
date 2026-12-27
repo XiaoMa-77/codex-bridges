@@ -115,6 +115,32 @@ export function confirmModels(db,row,pair,worker){
     const changed=db.prepare("UPDATE tasks SET transport=coalesce(transport,worker),worker=? WHERE id=? AND launching IS NULL AND (status='running' OR decision='branch')").run(worker,row.id);
     if(!changed.changes)throw Error('任务已启动，不能更换执行方。');
   }
+  if(worker!==undefined)db.prepare('UPDATE rooms SET next_worker=? WHERE id=?').run(worker,row.conversation_id);
   db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}
+}
+
+// This preference only affects future execution rounds. Historical workers are immutable.
+export function nextWorker(db,row){
+  const selected=db.prepare('SELECT next_worker FROM rooms WHERE id=?').get(row.conversation_id)?.next_worker;
+  return ['codex','antigravity'].includes(selected)?selected:row.worker;
+}
+export function switchWorker(db,row,worker,expected){
+  if(!['codex','antigravity'].includes(worker))throw Error('无效执行方。');
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    if(!db.prepare(`SELECT 1 FROM tasks WHERE id=? AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)
+        AND NOT EXISTS(SELECT 1 FROM session_meta s WHERE s.id=tasks.conversation_id AND s.deleted_at IS NOT NULL)`).get(row.id))
+      throw Error('会话已变化，请刷新后切换。');
+    if(readModels(db,row.conversation_id)==='pending')throw Error('请先确认本会话的模型和角色。');
+    const before=nextWorker(db,row);
+    if(expected!==before)throw Error('角色已在其他窗口变化，请刷新。');
+    if(worker!==before){
+      db.prepare('INSERT INTO rooms(id,next_worker) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET next_worker=excluded.next_worker').run(row.conversation_id,worker);
+      const label=worker==='codex'?'Antigravity 指挥 / Codex 执行':'Codex 指挥 / Antigravity 执行';
+      db.prepare("INSERT INTO messages(task_id,kind,body,at) VALUES(?,'control',?,?)").run(row.id,'用户切换协作角色：'+label+'（下一执行轮生效）',Date.now());
+    }
+    db.exec('COMMIT');
+    return worker;
+  }catch(error){db.exec('ROLLBACK');throw error;}
 }

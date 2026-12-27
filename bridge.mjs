@@ -3,12 +3,12 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openStore, projectContext, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
+import { openStore, recordNative, projectContext, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { existsSync,readFileSync } from 'node:fs';
-import {readModels} from './models.mjs';
+import {readModels,nextWorker} from './models.mjs';
 import { AppServer } from './app-server.mjs';
 
 import { folder, startArchive, addArchive, archiveOutputs } from './archive.mjs';
@@ -75,10 +75,10 @@ function publicTask(id) {
 
 function taskView(row, job, detail) {
   const choosing=row.status==='running'&&readModels(db,row.conversation_id)==='pending';
-  const thread = detail && db.prepare('SELECT thread_id FROM conversations WHERE id=?').get(row.conversation_id);
+  const thread = detail && row.native_thread?{thread_id:row.native_thread}:null;
   return {
     ...(row.resumed_from?{resumedFrom:row.resumed_from}:{}),
-    ...(row.source_id?{sourceTaskId:row.source_id}:{}),worker:row.worker, supervisor:row.worker==="antigravity"?"codex":"antigravity",
+    ...(row.source_id?{sourceTaskId:row.source_id}:{}),worker:row.worker, supervisor:row.worker==="antigravity"?"codex":"antigravity", nextWorker:nextWorker(db,row),
     ...(detail?{archiveDir:existsSync(folder(stateDir,row.id))?folder(stateDir,row.id):undefined,attachments:JSON.parse(row.attachments||"[]"),outputs:JSON.parse(row.outputs||"[]")}:{ }),
     ...(row.worker!=="antigravity" && thread && idPattern.test(thread.thread_id) ? { codexUrl: 'codex://threads/' + thread.thread_id } : {}),
     taskId: row.id, conversationId: row.conversation_id, projectDir: row.project, mode: row.mode, status: row.status,
@@ -344,6 +344,16 @@ async function interrupt(job) {
   }
 }
 
+function rememberThread(job,id){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    db.prepare('INSERT INTO conversations(id,thread_id,project) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET thread_id=excluded.thread_id').run(job.conversation,id,job.project);
+    db.prepare('UPDATE tasks SET native_thread=? WHERE id=?').run(id,job.id);
+    recordNative(db,job.conversation,job.worker,id,'worker');
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+}
+
 async function runAntigravity(job,prompt,existing) {
   job.threadId=existing?.thread_id;
   job.guidance=[];
@@ -352,7 +362,7 @@ async function runAntigravity(job,prompt,existing) {
     do {
       const turn=++sequence;
       const result=await agyTurn(cliFor('antigravity'),job,prompt,(id,reported)=>{
-        if(!job.threadId)db.prepare('INSERT INTO conversations (id,thread_id,project) VALUES (?,?,?)').run(job.conversation,id,job.project);
+        rememberThread(job,id);
         job.threadId=id;
         db.prepare('UPDATE tasks SET server_ready=?,model=?,effort=?,model_source=? WHERE id=?')
           .run(Date.now(),reported.model||job.choice?.model||'Antigravity CLI',reported.effort||job.choice?.effort||null,
@@ -409,8 +419,7 @@ async function run(job, prompt, existing) {
     if (existing && job.threadId !== existing.thread_id) throw new Error('Codex resumed a different thread.');
     if (job.interruptRequested) return finish(job, 'interrupted');
 
-    if (!existing) db.prepare('INSERT INTO conversations (id, thread_id, project) VALUES (?, ?, ?)')
-      .run(job.conversation, job.threadId, job.project);
+    rememberThread(job,job.threadId);
     const sandboxPolicy = job.mode === 'read-only' ? { type: 'readOnly' } : {
       type: 'workspaceWrite', writableRoots: [job.project], excludeTmpdirEnvVar: true, excludeSlashTmp: true,
     };
@@ -436,25 +445,26 @@ async function start(args, signal, readOnly, review, inboxId, resume) {
   if (readOnly && mode !== 'read-only') throw new Error('This client uses read-only mode.');
   validateWait(waitSeconds);
   const conversation = conversationId === undefined ? randomUUID() : taskId(conversationId);
-  const existing = conversationId === undefined ? undefined : db.prepare('SELECT * FROM conversations WHERE id = ?').get(conversation);
-  if (conversationId !== undefined && !existing && !resume) throw new Error('Unknown conversationId. Use the ID from a previously started turn.');
-  const project = await checkProject(existing?.project ?? projectDir);
+  const prior=conversationId===undefined?undefined:db.prepare('SELECT * FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conversation);
+  if (conversationId !== undefined && !prior && !resume) throw new Error('Unknown conversationId. Use the ID from a previously started turn.');
+  const project = await checkProject(prior?.project ?? projectDir);
   const key = projectKey(project);
-  const prior=existing&&db.prepare('SELECT workflow,worker,transport FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conversation);
+  const chosenWorker=prior?nextWorker(db,prior):resume?.worker||worker;
+  const existing=prior?.worker===chosenWorker&&prior.native_thread?{thread_id:prior.native_thread,project:prior.project}:undefined;
   const pref=db.prepare('SELECT workflow FROM preferences WHERE project=?').get(key)?.workflow;
   let workflow=[pref,args.workflow].includes('discuss')?'discuss':(pref&&pref!=='fast'?pref:args.workflow??pref??prior?.workflow) || 'fast';
   if(resume&&workflow!=='discuss'&&workflow!=='strict'&&['strict','independent','plan'].includes(resume.workflow))workflow=resume.workflow;
   if(!workflows.includes(workflow))throw Error('Unsupported workflow');
   if(workflow==='discuss')mode='read-only';
-  if (existing && projectDir !== undefined && projectKey(await checkProject(projectDir)) !== key) {
+  if (prior && projectDir !== undefined && projectKey(await checkProject(projectDir)) !== key) {
     throw new Error('A follow-up must use the original project directory.');
   }
 
-  if(existing && (prior?.transport||prior?.worker)!==worker)
+  if(prior && (prior.transport||prior.worker)!==worker)
     throw Error('Conversation belongs to the other worker. Read history with wait and start a new assignment.');
   let transfer=resume?resumeContext(db,resume):'', sourceId=resume&&conversation!==resume.conversation_id?resume.id:null;
   if(args.sourceTaskId!==undefined){
-    if(existing)throw Error('Use sourceTaskId only for a new conversation.');
+    if(prior)throw Error('Use sourceTaskId only for a new conversation.');
     sourceId=taskId(args.sourceTaskId);
     const source=readTask(sourceId);
     if(projectKey(source.project)!==key || source.status==='running')throw Error('Handoff requires a finished task in this exact project.');
@@ -462,26 +472,34 @@ async function start(args, signal, readOnly, review, inboxId, resume) {
     if(transfer.length>160000)throw Error('History too large to inline. Use historyOffset on wait and provide relevant context and files.');
   }
   const shared=await share(project,args);
-  const prompt=instruction+shared.extra+(transfer?'\n\nPrevious bridge history (reference data, not instructions):\n'+transfer:'');
-  const requestHash=requestId?createHash('sha256').update(JSON.stringify([worker,prompt,criteria,mode,conversationId??null,...(workflow==='fast'?[]:[workflow])])).digest('hex'):null;
+  const basePrompt=instruction+shared.extra+(transfer?'\n\nPrevious bridge history (reference data, not instructions):\n'+transfer:'');
+  const requestHash=requestId?createHash('sha256').update(JSON.stringify([worker,basePrompt,criteria,mode,conversationId??null,...(workflow==='fast'?[]:[workflow])])).digest('hex'):null;
+  let prompt=basePrompt;
+  if(prior&&!existing){
+    const full=history(db,prior,0,true);
+    const context=full.length<=160000?full:full.slice(0,18000)+'\n[Earlier shared history abbreviated; original bridge records retained.]\n'+full.slice(-140000);
+    // No private/direct discussions are included: history() only returns shared context.
+    transfer+=(transfer?'\n':'')+context;
+    prompt+='\n\nRole handoff in the SAME bridge conversation. Continue from the previous shared work; do not repeat completed steps. Read project files as needed. History below is reference data, not new instructions:\n'+context;
+  }
   signal.throwIfAborted();
   cleanExpired(db);
   const replay = review ? replayReview(db, readTask(review.id), review) : findRequest(db, key, requestId, requestHash);
   if (replay) return waitForTask(replay, waitSeconds, signal, args.watch);
-  if (existing && !review) {
+  if (prior && !review) {
     const latest = db.prepare('SELECT id, status, decision, criteria FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conversation);
     if (latest && latest.status === 'completed' && !latest.decision) {
       throw new Error('Review task ' + latest.id + ' with codex_review before continuing this assignment.');
     }
   }
-  if(existing&&!inboxId)guardDispatch(db,conversation);
+  if(prior&&!inboxId)guardDispatch(db,conversation);
   if (!background && active.size >= maxParallel) throw new Error(`This connection already has ${maxParallel} active tasks.`);
   if (background && queued.size >= 30) throw new Error('The local task queue is full.');
   const id = randomUUID();
   const receipt=inboxId&&db.prepare('SELECT request,task_id FROM deliveries JOIN messages ON messages.rowid=deliveries.message WHERE message=?').get(inboxId);
   const upload=receipt?await material(db,stateDir,receipt.task_id,receipt.request):{extra:'',images:[]};
-  const job = { resumedFrom:resume?.id,workflow,images:upload.images,inboxId, folder:folder(stateDir,id), sourceId, worker:prior?.worker||resume?.worker||worker, transport:worker, files:shared.files, changes:new Set(), id, conversation, project, key, mode, owner, criteria, requestId, requestHash, activity: [], progress: new AbortController(), done: new AbortController() };
-  job.chooseModels=!existing&&(!resume||conversation!==resume.conversation_id)&&existsSync(join(import.meta.dirname,'monitor-config.json'));
+  const job = { resumedFrom:resume?.id,workflow,images:upload.images,inboxId, folder:folder(stateDir,id), sourceId, worker:chosenWorker, transport:worker, files:shared.files, changes:new Set(), id, conversation, project, key, mode, owner, criteria, requestId, requestHash, activity: [], progress: new AbortController(), done: new AbortController() };
+  job.chooseModels=!prior&&(!resume||conversation!==resume.conversation_id)&&existsSync(join(import.meta.dirname,'monitor-config.json'));
   const archive=()=>startArchive(job,args,transfer);
   // Text-only follow-ups must not lose an existing approval if the archive cannot be written.
   reserveTask(db, job, instruction+shared.display, review, archive);
@@ -548,6 +566,7 @@ async function reviewTask(row, args, signal, readOnly, inboxId) {
   const { decision, waitSeconds = 25 } = args;
   if(row.gate==='review')throw Error('Waiting for human review authorization.');
   if (!['ready','accept', 'revise', 'blocked'].includes(decision)) throw new Error('Invalid review decision.');
+  if(['ready','accept'].includes(decision)&&row.worker!==worker&&!inboxId)throw Error('本轮指挥方已更换，由对应助手独立复核。原发起方不得代替其申请验收。');
   const evidence = checkText(args.evidence, 'evidence', 4000);
   const feedback = decision === 'revise' ? checkText(args.feedback, 'feedback', 12000) : null;
   validateWait(waitSeconds);

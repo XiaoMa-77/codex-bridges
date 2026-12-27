@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { openStore, participate } from '../store.mjs';
-import {confirmModels,readModels,validatePair,agyCatalog,codexCatalog} from '../models.mjs';
+import {confirmModels,readModels,validatePair,agyCatalog,codexCatalog,switchWorker} from '../models.mjs';
 import { snapshot } from '../monitor.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -22,7 +22,7 @@ function fixture() {
     const result = {
       initialize: {},
       'config/read': {config:{model:'fixture',model_provider:'test'}},
-      'thread/start': {thread:{id:'native-thread'}},
+      'thread/start': {thread:{id:require('node:crypto').randomUUID()}},
       'thread/resume': {thread:{id:params.threadId}},
       'turn/start': {turn:{id:'turn'}},
     }[method];
@@ -420,5 +420,99 @@ for(const reverse of [false,true])test('user can swap execution role before disp
     assert.equal(final.worker,worker);
     assert.equal(final.model,result.model);
     assert.equal(db.prepare('SELECT transport FROM tasks WHERE id=?').get(next.taskId).transport,row().transport);
+  }finally{db.close();}
+});
+
+test('swap roles twice in an existing bridge conversation without leaking private discussion or reusing another native thread',{timeout:25000},async t=>{
+  const {root,state,call}=client(t,false,false,false,true);
+  const first=await call('codex_send',{projectDir:root,prompt:'choice probe original shared task',criteria:'ok',waitSeconds:0});
+  const db=openStore(state);
+  const row=id=>db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+  const wait=id=>call('codex_wait',{taskId:id,watch:false,waitSeconds:6});
+  try{
+    confirmModels(db,row(first.taskId),validatePair(catalog,choice),'codex');
+    assert.equal((await wait(first.taskId)).status,'completed');
+    const original=row(first.taskId).native_thread;
+    db.prepare("INSERT INTO messages(task_id,kind,body,at) VALUES(?,'ask:codex:private','PRIVATE_DIRECT_DISCUSSION',?)").run(first.taskId,Date.now());
+    switchWorker(db,row(first.taskId),'antigravity','codex');
+    assert.equal(row(first.taskId).worker,'codex');
+    assert.equal((await wait(first.taskId)).nextWorker,'antigravity');
+    const next=await call('codex_review',{taskId:first.taskId,decision:'revise',feedback:'choice probe continue with new executor',evidence:'check again',waitSeconds:0});
+    const result=await wait(next.taskId);
+    assert.equal(result.status,'completed',result.error);
+    assert.equal(result.conversationId,first.conversationId);
+    assert.equal(result.worker,'antigravity');
+    assert.equal(result.supervisor,'codex');
+    assert.match(result.result,/^new .*Role handoff in the SAME bridge conversation/s);
+    assert.match(result.result,/original shared task/);
+    assert.doesNotMatch(result.result,/PRIVATE_DIRECT_DISCUSSION/);
+    const secondNative=row(next.taskId).native_thread;
+    assert.notEqual(secondNative,original);
+    assert.equal(row(first.taskId).native_thread,original);
+    assert.equal(db.prepare("SELECT count(*) n FROM native_sessions WHERE conversation=? AND role='worker'").get(first.conversationId).n,2);
+    switchWorker(db,row(next.taskId),'codex','antigravity');
+    const third=await call('codex_review',{taskId:next.taskId,decision:'revise',feedback:'choice probe switch back',evidence:'check again',waitSeconds:0});
+    const end=await wait(third.taskId);
+    assert.equal(end.status,'completed',end.error);
+    assert.equal(end.conversationId,first.conversationId);
+    assert.equal(end.worker,'codex');
+    assert.equal(row(next.taskId).native_thread,secondNative);
+    assert.notEqual(row(third.taskId).native_thread,original);
+    assert.equal(db.prepare('SELECT COUNT(DISTINCT conversation_id) n FROM tasks').get().n,1);
+    const shown=snapshot(db,[root],third.taskId);
+    assert.deepEqual(shown.rounds.map(r=>r.worker),['codex','antigravity','codex']);
+  }finally{db.close();}
+});
+
+test('role can be changed during execution; interrupted round remains original and same-conversation resume goes to new worker',{timeout:25000},async t=>{
+  const {root,state,call}=client(t,false,false,false,true);
+  const task=await call('codex_send',{projectDir:root,prompt:'choice probe stop manually',criteria:'ok',waitSeconds:0});
+  const db=openStore(state);
+  const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(task.taskId);
+  const wait=id=>call('codex_wait',{taskId:id,watch:false,waitSeconds:4});
+  try{
+    confirmModels(db,row(),validatePair(catalog,choice),'codex');
+    for(let i=0;i<40&&!row().started;i++)await new Promise(r=>setTimeout(r,100));
+    assert.ok(row().started);
+    switchWorker(db,row(),'antigravity','codex');
+    assert.equal(row().status,'running');
+    assert.equal(row().worker,'codex');
+    await call('codex_interrupt',{taskId:task.taskId});
+    assert.equal((await wait(task.taskId)).status,'interrupted');
+    const inboxId=participate(db,task.taskId,{action:'resume',text:'continue remaining work'});
+    const resumed=await call('codex_steer',{taskId:task.taskId,inboxId});
+    const done=await wait(resumed.taskId);
+    assert.equal(done.status,'completed',done.error);
+    assert.equal(done.worker,'antigravity');
+    assert.equal(done.conversationId,task.conversationId);
+    assert.equal(done.resumedFrom,task.taskId);
+    assert.equal(done.mode,task.mode);
+    assert.equal(row().worker,'codex');
+  }finally{db.close();}
+});
+
+test('after role swap a new UI instruction continues the already accepted original conversation',{timeout:20000},async t=>{
+  const {root,state,call,request}=client(t,false,false,false,true);
+  const first=await call('codex_send',{projectDir:root,prompt:'choice probe shared handoff',criteria:'ok',waitSeconds:0});
+  const db=openStore(state);
+  const row=id=>db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+  const wait=id=>call('codex_wait',{taskId:id,watch:false,waitSeconds:6});
+  try{
+    confirmModels(db,row(first.taskId),validatePair(catalog,choice),'codex');
+    assert.equal((await wait(first.taskId)).status,'completed');
+    await call('codex_review',{taskId:first.taskId,decision:'ready',evidence:'verified'});
+    participate(db,first.taskId,{action:'confirm',proposalId:JSON.parse(row(first.taskId).proposal).id});
+    switchWorker(db,row(first.taskId),'antigravity','codex');
+    const inboxId=participate(db,first.taskId,{action:'message',text:'continue remaining task'});
+    const task=await call('codex_steer',{taskId:first.taskId,inboxId});
+    const result=await wait(task.taskId);
+    assert.equal(result.status,'completed',result.error);
+    assert.equal(result.worker,'antigravity');
+    assert.equal(result.conversationId,first.conversationId);
+    assert.match(result.result,/shared handoff/);
+    assert.equal(row(first.taskId).decision,'accept');
+    const wrongReviewer=await request('tools/call',{name:'codex_review',arguments:{taskId:task.taskId,decision:'ready',evidence:'wrong assistant'}});
+    assert.equal(wrongReviewer.isError,true);
+    assert.equal(row(task.taskId).proposal,null);
   }finally{db.close();}
 });

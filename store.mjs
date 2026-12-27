@@ -23,7 +23,7 @@ export function openStore(stateDir) {
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
     for (const [name, type] of Object.entries({
-      transport:'TEXT',effort:'TEXT',model_source:'TEXT',runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
+      native_thread:'TEXT',transport:'TEXT',effort:'TEXT',model_source:'TEXT',runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
       workflow:"TEXT DEFAULT 'fast'", gate:'TEXT', tokens:'INTEGER', versions:'TEXT',
@@ -76,6 +76,16 @@ export function openStore(stateDir) {
     `);
     if(!db.prepare('PRAGMA table_info(rooms)').all().some(c=>c.name==='models'))
       db.exec('ALTER TABLE rooms ADD COLUMN models TEXT');
+    if(!db.prepare('PRAGMA table_info(rooms)').all().some(c=>c.name==='next_worker'))
+      db.exec('ALTER TABLE rooms ADD COLUMN next_worker TEXT');
+    // Before role switching, every native conversation had exactly one worker.
+    if(!columns.has('native_thread')){
+      db.exec(`UPDATE tasks SET native_thread=(SELECT thread_id FROM conversations c WHERE c.id=tasks.conversation_id)
+        WHERE EXISTS(SELECT 1 FROM conversations c WHERE c.id=tasks.conversation_id)
+          AND (started IS NOT NULL OR status='completed')`);
+      db.exec(`INSERT OR IGNORE INTO native_sessions(conversation,assistant,thread,role)
+        SELECT DISTINCT conversation_id,worker,native_thread,'worker' FROM tasks WHERE native_thread IS NOT NULL`);
+    }
     if(!db.prepare('PRAGMA table_info(deliveries)').all().some(c=>c.name==='resume'))
       db.exec('ALTER TABLE deliveries ADD COLUMN resume INTEGER NOT NULL DEFAULT 0');
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_resume ON tasks(resumed_from) WHERE resumed_from IS NOT NULL");
@@ -170,7 +180,7 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
     if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
     if(job.resumedFrom){
       const prior=resumeCandidate(db,job.resumedFrom);
-      if(prior.project_key!==job.key||prior.worker!==job.worker||prior.mode==='read-only'&&job.mode!=='read-only'||
+      if(prior.project_key!==job.key||(prior.transport||prior.worker)!==(job.transport||job.worker)||prior.mode==='read-only'&&job.mode!=='read-only'||
         !db.prepare("SELECT 1 FROM messages m JOIN deliveries d ON d.message=m.rowid WHERE m.rowid=? AND task_id=? AND kind='inbox' AND d.resume>0").get(job.inboxId,prior.id))
         throw Error('续作授权已变化，请刷新。');
     }
