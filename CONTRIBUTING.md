@@ -6,7 +6,8 @@
 
 - Windows、PowerShell 7 和 Node.js 24+。
 - 需要真实双向联调时，请使用自己的 Codex CLI 和 Antigravity CLI 登录状态；网页或桌面验证还需要 Edge WebView2 Runtime 和 .NET Framework 4.8。
-- 克隆仓库后，运行 node --test 检查离线测试；无需模型额度，不需要上传任何账号凭据。
+- 克隆仓库后，运行 `node --test` 检查离线测试，包括安装器资产清单。
+- 安装开发测试依赖后运行真实浏览器回归：`python -m pip install playwright`、`python -m playwright install chromium`、`python test/ui-browser.py`。也可在 PowerShell 设置 `$env:AGENTBRIDGE_BROWSER_CHANNEL = "msedge"` 使用已安装的 Edge。测试在临时目录创建合成会话和随机环回端口；不会访问实际桥接数据、登录态或模型。
 - 如需完整本机部署，参阅 [安装说明](docs/setup.md)。使用专门的测试工作区，不要在生产目录运行有副作用的实验。
 
 ## 提交 PR

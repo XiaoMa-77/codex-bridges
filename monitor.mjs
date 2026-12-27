@@ -18,7 +18,7 @@ import { deleted, cleanExpired, openStore, participate, reviewState, settleDeliv
 
 const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','models.js','view.js','room.css','room.js','research.js','research.css','../models.mjs','../app-server.mjs','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','one.css','theme-init.js','select-ui.js','models.js','view.js','room.css','room.js','research.js','research.css','../models.mjs','../app-server.mjs','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -115,7 +115,7 @@ async function forwardDiscussion({state,roots,codex},row,inboxId) {
 
 export async function serveMonitor(config, {deliver=forwardDiscussion,review=runReviewer,catalog=modelCatalog(),supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
-    ['/models.js',['models.js','text/javascript']],
+    ['/models.js',['models.js','text/javascript']], ['/one.css',['one.css','text/css']], ['/theme-init.js',['theme-init.js','text/javascript']], ['/select-ui.js',['select-ui.js','text/javascript']],
     ['/research.js',['research.js','text/javascript']],['/research.css',['research.css','text/css']],
     ['/room.css',['room.css','text/css']],['/room.js',['room.js','text/javascript']],
     ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],

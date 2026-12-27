@@ -6,7 +6,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Codex Bridges 版本或 commit
+      label: AgentBridge One 版本或 commit
     validations:
       required: true
   - type: textarea

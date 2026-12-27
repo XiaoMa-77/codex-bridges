@@ -4,7 +4,7 @@
 
 ## 先用一个小任务验证
 
-选一个已授权的测试项目，准备 `sample.txt`，写入一行自己知道的文字。先在 Codex 新会话选择 Codex Bridges 技能，输入下面这句话。
+选一个已授权的测试项目，准备 `sample.txt`，写入一行自己知道的文字。先在 Codex 新会话选择 AgentBridge One（codex-bridges）技能，输入下面这句话。
 
 ```text
 $codex-bridges 请把 sample.txt 作为附件交给 Antigravity，将内容逐行倒序写入 answer.txt。只允许新建这个文件。你独立核对两个文件，提出复核意见或安排返工，等我确认。

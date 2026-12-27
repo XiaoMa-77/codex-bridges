@@ -7,7 +7,7 @@ if(!$InstallRoot){
     $InstallRoot=Split-Path -Parent $config.mcpServers.codex_bridge.args[3]
 }
 $root=(Resolve-Path -LiteralPath $InstallRoot).Path
-if([IO.Path]::GetPathRoot($root) -eq [IO.Path]::GetPathRoot($env:SystemRoot) -or !(Test-Path -LiteralPath (Join-Path $root 'bridge\monitor.mjs'))){throw 'Install Codex Bridges on a non-system drive before installing the desktop app.'}
+if([IO.Path]::GetPathRoot($root) -eq [IO.Path]::GetPathRoot($env:SystemRoot) -or !(Test-Path -LiteralPath (Join-Path $root 'bridge\monitor.mjs'))){throw 'Install AgentBridge One on a non-system drive before installing the desktop app.'}
 $cache=Join-Path $root 'desktop-sdk'
 $desktop=Join-Path $root 'desktop'
 New-Item -ItemType Directory -Path $cache,$desktop -Force|Out-Null
@@ -40,7 +40,18 @@ foreach($file in 'CodexBridges.exe','WebView2Loader.dll','Microsoft.Web.WebView2
 }
 Copy-Item -LiteralPath $icon -Destination (Join-Path $desktop 'CodexBridges.ico') -Force
 if($Shortcut){
-    $link=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Codex Bridges.lnk'))
+    $shell=New-Object -ComObject WScript.Shell
+    $shortcutDir=[Environment]::GetFolderPath('Desktop')
+    $oldShortcut=Join-Path $shortcutDir 'Codex Bridges.lnk'
+    $newShortcut=Join-Path $shortcutDir 'AgentBridge One.lnk'
+    $target=Join-Path $desktop 'CodexBridges.exe'
+    # Rename only the old shortcut owned by this installation; preserve unrelated links.
+    if ((Test-Path -LiteralPath $oldShortcut) -and !(Test-Path -LiteralPath $newShortcut)) {
+        if ($shell.CreateShortcut($oldShortcut).TargetPath -eq $target) {
+            Move-Item -LiteralPath $oldShortcut -Destination $newShortcut
+        }
+    }
+    $link=$shell.CreateShortcut($newShortcut)
     $link.TargetPath=Join-Path $desktop 'CodexBridges.exe'
     $link.IconLocation=(Join-Path $desktop 'CodexBridges.ico')+',0'
     $link.WorkingDirectory=$desktop

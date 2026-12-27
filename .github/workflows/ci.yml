@@ -19,5 +19,16 @@ jobs:
           node --check monitor/room.js
           node --check monitor/research.js
           node --check monitor/models.js
+          node --check monitor/theme-init.js
+          node --check monitor/select-ui.js
       - name: Run offline test suite
         run: node --test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser-test dependency
+        run: |
+          python -m pip install playwright==1.64.0
+          python -m playwright install chromium
+      - name: Real browser fixture regression
+        run: python test/ui-browser.py

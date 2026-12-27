@@ -19,7 +19,18 @@ const ModelPicker=(()=>{
     openWasChoosing=editing;
     worker.disabled=false;
     worker.value=editing?'codex':before;
-    worker.onchange=()=>{for(const [agent,node] of Object.entries(roles))setText(node,worker.value===agent?'执行方':'指挥方');ready();};
+    worker.onchange=()=>{
+      for(const [agent,node] of Object.entries(roles)){
+        const executor=worker.value===agent,card=node.closest('.modelCard');
+        setText(node,executor?'执行方':'指挥方');
+        card.dataset.role=executor?'executor':'commander';
+        if(!reduced.matches&&!document.body.classList.contains('effects-off')){
+          for(const animation of card.getAnimations())animation.cancel();
+          card.animate([{transform:'translateY(4px)',opacity:.74},{transform:'translateY(0)',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.75,.25,1)'});
+        }
+      }
+      AgentSelect.sync(worker);ready();
+    };
     $('swapRole').onclick=()=>{worker.value=worker.value==='codex'?'antigravity':'codex';worker.onchange();};
     task=round.id;
     shown.add(task);
@@ -28,16 +39,18 @@ const ModelPicker=(()=>{
     setText($('modelTitle'),editing?'选择会话模型与角色':'更换模型、思考强度与角色');
     setText($('modelLater'),editing?'稍后选择':'关闭');
     const busy=round.status==='running';
-    setText(status,editing?'确认前不会启动任务。之后可以随时更换模型、强度及角色。':busy?'当前轮继续执行，新设置下一轮生效。':'保存后下一执行轮采用新设置，原会话与历史保留。');
+    setText(status,editing?'确认后启动任务；模型、强度和角色可随时调整。':busy?'当前轮继续执行，新设置下一轮生效，历史记录及原生窗口不受影响。':'新设置下一轮生效，原会话与历史记录保留。');
     cards.replaceChildren();
     start.hidden=false;
     setText(start,editing?'确认并继续':'保存设置');
     start.disabled=true;
     $('modelLater').onclick=()=>dialog.close();
-    function ready(){start.disabled=!Object.keys(names).every(agent=>pair[agent]!==undefined);}
+    function ready(){start.disabled=!Object.keys(names).every(agent=>pair[agent]!==undefined);AgentSelect.sync(worker);}
     for(const [agent,name] of Object.entries(names)){
       const card=el('section','modelCard'),head=el('div'),hint=el('small');
-      roles[agent]=el('span','',worker.value===agent?'执行方':'指挥方');
+      roles[agent]=el('span','roleBadge',worker.value===agent?'执行方':'指挥方');
+      card.dataset.agent=agent;
+      card.dataset.role=worker.value===agent?'executor':'commander';
       head.append(el('i','avatar '+(agent==='codex'?'worker Codex':'lead Antigravity')),el('strong','',name),roles[agent]);
       card.append(head);
       cards.append(card);
@@ -55,7 +68,7 @@ const ModelPicker=(()=>{
       const model=field('模型','Model'),effort=field('思考强度','Effort');
       card.append(hint);
       async function load(){
-        hint.replaceChildren();
+        hint.hidden=false;hint.replaceChildren();
         try{
           const list=await Room.post('models',{agent},round.id);
           if(seq!==version||!dialog.open)return;
@@ -73,16 +86,19 @@ const ModelPicker=(()=>{
           function update(){
             const m=options.find(item=>item.id===model.value);
             if(model.value==='__keep'){
-              pair[agent]={keep:true};setText(hint,'保留原设置'+(saved.effort?' · '+level(saved.effort):''));ready();return;
+              pair[agent]={keep:true};hint.hidden=false;setText(hint,'保留原设置'+(saved.effort?' · '+level(saved.effort):''));AgentSelect.sync(model);AgentSelect.sync(effort);ready();return;
             }
+            hint.hidden=false;
             if(!m){
               pair[agent]=model.value==='default'?null:undefined;
               setText(hint,list.unavailable?'此端未配置 CLI，无法委派。':model.value?'由 CLI 决定，可能不返回型号。':'请明确选择型号或沿用本机设置。');
             }else{
               pair[agent]=effort.value||!m.efforts.length?{model:m.id,effort:effort.value||null}:undefined;
-              setText(hint,m.variants?.[effort.value]||(!pair[agent]?'请选择支持的思考强度。':m.id));
+              const variant=m.variants?.[effort.value];
+              setText(hint,variant&&variant!==m.id?'实际模型：'+variant:!pair[agent]?'请选择支持的思考强度。':'');
+              hint.hidden=!hint.textContent;
             }
-            ready();
+            AgentSelect.sync(model);AgentSelect.sync(effort);ready();
           }
           function change(first=false){
             const m=options.find(item=>item.id===model.value);
@@ -97,6 +113,7 @@ const ModelPicker=(()=>{
           effort.onchange=update;
           change(true);
           if(list.error){
+            hint.hidden=false;
             const retry=el('button','','重试');
             retry.onclick=()=>{model.disabled=effort.disabled=true;delete pair[agent];ready();load();};
             hint.replaceChildren(saved?'未读到列表，保留原设置或':'未读到列表，可选默认值或',retry);

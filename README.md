@@ -1,7 +1,7 @@
-<p align="center"><img src="monitor/brand.svg" width="100" alt="Codex Bridges"></p>
-<h1 align="center">Codex Bridges</h1>
+<p align="center"><img src="monitor/brand.svg" width="100" alt="AgentBridge One"></p>
+<h1 align="center">AgentBridge One</h1>
 <p align="center"><strong>One AI builds. Another checks. You decide.</strong></p>
-<p align="center">Connect OpenAI Codex and Google Antigravity in a local, human-supervised coding workflow on Windows.</p>
+<p align="center">Formerly Codex Bridges · Connect OpenAI Codex and Google Antigravity in a local, human-supervised coding workflow on Windows.</p>
 <p align="center"><a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">Stable release</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip">Download main ZIP</a> · <a href="#quick-start">Quick start</a> · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center">
   <a href="https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml"><img src="https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -11,17 +11,17 @@
   <img src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js" alt="Node.js 24+">
 </p>
 
-![Codex, Antigravity and a human reviewing a validation run, with the experiment record and the chat composer visible](docs/images/research/workspace.png)
+![AgentBridge One collaboration workbench, with the task progress, model records and execution timing](docs/images/v3.6/workspace-dark.png)
 
-*v3.4.0 with synthetic data. The interface is in Chinese. [See the narrow layout](docs/images/research/compact.png).*
+*v3.6.0, Chinese UI with synthetic data. [1280×800 light layout](docs/images/v3.6/workspace-light-1280.png) · [More menu](docs/images/v3.6/more.png).*
 
-**[Download v3.5.0 for Windows](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/codex-bridges-v3.5.0.zip)** · [SHA-256](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/SHA256SUMS.txt) · [Install or upgrade](#quick-start)
+**[Download v3.6.0 for Windows](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.6.0/codex-bridges-v3.6.0.zip)** · [SHA-256](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.6.0/SHA256SUMS.txt) · [Install or upgrade](#quick-start)
 
-Version 3.5.0 adds live role and model settings, separate commander/executor information, and bulk conversation management. All research tools introduced in v3.4.0 remain available.
+**v3.6.0 introduces AgentBridge One:** a redesigned chat-first workbench, five primary toolbar controls, a compact collaboration chain, explicit next-round and recorded model settings, keyboard-operable custom selectors, synchronized light/dark themes, and a single execution timeline. The existing bidirectional MCP tools, skills, data format and installation commands stay compatible. Live role/model switching, bulk conversation management and research tools remain available.
 
-## Why Codex Bridges?
+## Why AgentBridge One?
 
-A single coding agent can miss its own mistakes. Codex Bridges lets you ask one assistant to implement a task and the other to review it against your acceptance criteria. If review finds a problem, the task can go back for another round. **You retain the final acceptance decision.**
+A single coding agent can miss its own mistakes. AgentBridge One lets you ask one assistant to implement a task and the other to review it against your acceptance criteria. If review finds a problem, the task can go back for another round. **You retain the final acceptance decision.**
 
 - **Two-way delegation:** Start from Codex or Antigravity without switching away from your preferred native client.
 - **Independent review:** Require a separate read-only review of files and results; return feedback for revision.
@@ -40,7 +40,7 @@ A single coding agent can miss its own mistakes. Codex Bridges lets you ask one 
 4. The selected commander independently reviews the result.
 5. You accept, or return it for another round.
 
-The web monitor and native Windows desktop app share the same local service and data. Closing either window does not stop running bridge tasks.
+The web monitor and native Windows desktop app share the same local service and data. The right-hand inspector contains Overview, Acceptance and Execution tabs; the bottom shortcut opens the appropriate next view. Closing either window does not stop running bridge tasks.
 
 ## What you can do
 
@@ -59,7 +59,9 @@ The web monitor and native Windows desktop app share the same local service and 
 
 New conversations wait for confirmation of both models and their reasoning effort. Antigravity commands and Codex executes by default. In an existing conversation, open **角色与模型** (Roles & Models), adjust either model, reasoning effort or swap roles, and save. The next execution round uses the new settings; the current round continues unchanged. The right panel displays both assistants’ next-round settings separately from historical execution records. Native chat settings are unaffected.
 
-<p align="center"><img src="docs/images/v3.5/models.png" width="92%" alt="Role, model and reasoning-effort selector with demonstration data"></p>
+<p align="center"><img src="docs/images/v3.6/models.png" width="92%" alt="Role, model and reasoning-effort selector with demonstration data"></p>
+
+*The two images below illustrate the original file-version and workflow panels (v3.3).*
 
 <p align="center">
   <img src="docs/images/v3.3/versions.png" width="48%" alt="File version diff">
@@ -68,7 +70,7 @@ New conversations wait for confirmation of both models and their reasoning effor
 
 ## Research tools
 
-Open **科研工具** beside the project title. In the example above, you ask for the seed and command before accepting a result. Click **实验记录** in the reply to open that particular round.
+Open **科研工具** in the compact top bar. Secondary actions, including file versions, collaboration settings, theme and pause refresh, are grouped under **⋯** (More). In the example above, you ask for the seed and command before accepting a result. Click **实验记录** in the reply to open that particular round.
 
 <p align="center">
   <a href="docs/images/research/experiment.png"><img src="docs/images/research/experiment.png" width="48%" alt="Run details with environment, command, seed, parameters and checkpoint"></a>
@@ -83,7 +85,7 @@ Open **科研工具** beside the project title. In the example above, you ask fo
 | Compare or challenge results | Use **验收对比** to compare rounds. Type `@互审` for two independent answers and two cross-reviews. This uses four read-only model calls. You still decide whether to accept. |
 | Repeat a check | Save project notes in **项目记忆**, reuse a prompt from **任务模板** or set a read-only check in **定时任务**. Scheduled checks require the local monitor service and use model quota. |
 
-**Manage conversations.** Quote a message or start a read-only branch from it. Use **批量管理** (Bulk management) in the sidebar to select individual conversations or select all eligible visible conversations, then move them to Trash. Open Trash to select and restore multiple conversations together. The **⋯** menu still supports individual actions. Permanent deletion defaults to bridge data only; linked native sessions must be selected individually. Project files stay in place.
+**Manage conversations.** Quote a message or start a read-only branch from it. Use **批量** (Bulk management) in the sidebar to select individual conversations or select all eligible visible conversations, then move them to Trash. Open Trash to select and restore multiple conversations together. The **⋯** menu still supports individual actions. Permanent deletion defaults to bridge data only; linked native sessions must be selected individually. Project files stay in place.
 
 <p align="center"><img src="docs/images/v3.5/bulk.png" width="48%" alt="Bulk conversation selection (demo)"><img src="docs/images/v3.5/recycle.png" width="48%" alt="Bulk Trash recovery (demo)"></p>
 
@@ -95,7 +97,7 @@ Open **科研工具** beside the project title. In the example above, you ask fo
 
 1. Download the versioned ZIP from the [latest release](https://github.com/XiaoMa-77/codex-bridges/releases/latest). Extract the entire archive into a new folder on a non-system drive.
 2. Run `Install-Full.cmd` and select the project folders you authorize. It installs the bridge, web monitor and native desktop app.
-3. Reopen your AI clients. Open the **Codex Bridges** desktop shortcut, or run `Open-Monitor.cmd` for the browser.
+3. Reopen your AI clients. Open the **AgentBridge One** desktop shortcut (the executable remains CodexBridges.exe), or run `Open-Monitor.cmd` for the browser.
 
 For upgrades, wait for active tasks to finish, run the installer from the extracted folder and select all project folders that should remain authorized. No npm install required. For a web-only install, run `Install.cmd`. See the [full setup guide](docs/setup.md).
 
@@ -119,11 +121,24 @@ Start with a project you explicitly authorized. To test connectivity without spe
 
 Copy this into your own AI coding assistant:
 
-> Help me install and verify Codex Bridges on my Windows PC from https://github.com/XiaoMa-77/codex-bridges/releases/latest. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
+> Help me install and verify AgentBridge One on my Windows PC from https://github.com/XiaoMa-77/codex-bridges/releases/latest. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
+
+## Tests and development
+
+The repository includes the full offline Node.js test suite, installer asset and compatibility checks, and an isolated Playwright browser regression for the actual monitor. The browser test uses synthetic tasks only and never calls either live model.
+
+```powershell
+node --test
+python -m pip install playwright
+python -m playwright install chromium
+python test/ui-browser.py
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [Node tests](test/), [browser fixture](scripts/ui-fixture.mjs) and [CI](.github/workflows/ci.yml). Installing the product itself does not require Python Playwright or npm packages.
 
 ## How it works
 
-![Codex Bridges architecture](docs/images/architecture.png)
+![AgentBridge One architecture](docs/images/architecture.png)
 
 The MCP bridge starts on demand and routes delegation through native local CLI execution. Task records and review evidence live in a local SQLite database. Only selected bridge messages and attachments are shared; unrelated private native-chat histories are not synchronized. Token tracking is limited to usage explicitly reported by the assistants. Model execution and review use your existing accounts' quotas.
 
@@ -131,6 +146,6 @@ See [technical documentation in Chinese](README.zh-CN.md#后端与接口), [setu
 
 ## Contributing
 
-Codex Bridges is open source under the [MIT license](LICENSE). If a supervised two-agent workflow is useful to you, a GitHub star helps other developers discover it. Issues and reproducible feedback are welcome.
+AgentBridge One is open source under the [MIT license](LICENSE). If a supervised two-agent workflow is useful to you, a GitHub star helps other developers discover it. Issues and reproducible feedback are welcome.
 
 [Report an issue](https://github.com/XiaoMa-77/codex-bridges/issues) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)

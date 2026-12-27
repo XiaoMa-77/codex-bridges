@@ -1,5 +1,5 @@
 interface:
-  display_name: "Codex Bridges"
+  display_name: "AgentBridge One"
   short_description: "从 Codex 派单给 Antigravity，共享附件、跟进进度并复核，等待用户验收"
   default_prompt: "使用 $codex-bridges 让 Antigravity 执行本次任务，持续监督并复核，等待用户验收。"
 policy:

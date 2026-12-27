@@ -25,10 +25,13 @@ const Lab=(()=>{
     };
     return b;
   }
-  function box(title,text){
+  function box(title,text,formatted=false){
     const card=el('section','labCard');
     card.append(el('strong','',title));
-    if(text)card.append(el('p','',text));
+    if(text){
+      if(formatted){const content=el('div','markdown labRich');rich(content,String(text));card.append(content);}
+      else card.append(el('p','',text));
+    }
     body().append(card);
     return card;
   }
@@ -68,11 +71,12 @@ const Lab=(()=>{
   function compare(){
     const previous=rounds.at(-2);
     info('第 '+rounds.length+' 轮 · '+status(round)+'。依据已保存记录整理，结论由你确认。');
+    if(!previous){box('暂无轮次对比','至少完成第二轮后即可比较要求、执行结果与复核意见。当前轮的完整记录在「实验复现」中查看。').classList.add('labEmpty');body().append(button('查看实验复现',()=>show('experiment')));return;}
     if(round.review==='branch'){info('本分支为只读讨论，原任务的验收记录保留在来源会话中。');return;}
     const requests=[previous?.feedback,...(previous?.messages||[]).filter(m=>m.kind==='user'||m.kind==='steer').map(m=>m.body)].filter(Boolean);
     if(previous)box('上一轮要求',requests.join('\n')||previous.proposal?.evidence||previous.criteria||previous.assignment);
     box('本轮要求',[round.assignment,...round.messages.filter(m=>m.kind==='steer'||m.kind==='user').map(m=>m.body)].filter(Boolean).join('\n'));
-    box('本轮验收标准',round.criteria||'未单独设置验收标准');
+    box('本轮验收标准',round.criteria||'未单独设置验收标准',true);
     const changes=round.versions?.files||[];
     const list=changes.map(f=>(!f.before?'新增':!f.after?'删除':'修改')+' · '+f.path);
     for(const f of round.outputs)list.push('成果 · '+f.path);
@@ -81,12 +85,13 @@ const Lab=(()=>{
     for(const [name,r] of [['上轮结果',previous],['本轮结果',round]]){
       if(!r)continue;
       const output=runSummary(r.result||'');
-      const card=box(name,output.text||r.error||(output.count?'':'暂无执行结果'));
+      const card=box(name,output.text||r.error||(output.count?'':'暂无执行结果'),true);
+      card.classList.add('labResult');
       if(output.count)card.append(reportLink(r.id,output.count));
       cols.append(card);
     }
     body().append(cols);
-    box('复核依据',round.proposal?.evidence||round.evidence||'尚无独立复核记录');
+    box('复核依据',round.proposal?.evidence||round.evidence||'尚无独立复核记录',true).classList.add('labReview');
     const gaps=[];
     if(!round.criteria)gaps.push('缺少明确验收标准');
     if(!round.proposal?.evidence&&!round.evidence)gaps.push('缺少独立复核依据');
@@ -94,7 +99,7 @@ const Lab=(()=>{
     if(round.proposal?.kind==='blocked'||round.error)gaps.push('存在阻碍，请先处理反馈');
     if(round.consults.some(c=>c.stage==='failed'))gaps.push('有讨论未完成');
     if(round.review!=='accept')gaps.push('本轮尚未通过人工验收');
-    box('仍需核对',gaps.join('\n')||'已有验收记录。具体实验数据及结论仍以原始材料为准。');
+    box('仍需核对',gaps.join('\n')||'已有验收记录。具体实验数据及结论仍以原始材料为准。').classList.add('labPending');
     if(changes.length)body().append(button('比较文件版本',()=>{if(allowClose()){$('lab').close();$('versionsBtn').click();}}));
   }
   function memory({notes}){
@@ -306,7 +311,8 @@ const Lab=(()=>{
   async function resumeView(seq){
     const task=round;
     if(!['failed','interrupted'].includes(task.status)){
-      info('任务失败或中断后，可在这里启动续作。运行中会持续保留已收到的进度。');
+      const card=box('当前没有需要续作的任务','任务失败或中断后，将在这里展示检查点、已完成进度及继续执行选项。当前任务无需续作。');
+      card.classList.add('labEmpty');
       return;
     }
     const record=await post('experiment',{},task.id);
@@ -391,6 +397,8 @@ const Lab=(()=>{
     setText($('labTitle'),storage?'存储管理':'科研工具');
     setText($('labPath'),storage?'本机文件占用':$('path').textContent);
     $('labNav').hidden=storage;
+    for(const icon of $('lab').querySelectorAll('[data-lab-icon]'))icon.toggleAttribute('hidden',icon.dataset.labIcon!==(storage?'storage':'research'));
+    $('lab').querySelector('[data-close]').setAttribute('aria-label',storage?'关闭存储管理':'关闭科研工具');
     $('labPath').title=$('labPath').textContent;
     $('lab').showModal();show(tab,id);
   }
@@ -398,7 +406,7 @@ const Lab=(()=>{
     $('lab').addEventListener('cancel',e=>{if(!allowClose())e.preventDefault();});
     $('lab').addEventListener('close',()=>{version++;pending.clear();});
     $('lab').querySelector('[data-close]').onclick=()=>{if(allowClose())$('lab').close();};
-    $('labBtn').onclick=()=>open('compare');
+    $('labBtn').onclick=()=>open((data?.rounds.length||0)>1?'compare':'experiment');
     $('resumeBtn').onclick=()=>open('resume');
     $('storageBtn').onclick=()=>open('storage');
     for(const b of $('labNav').children)b.onclick=()=>show(b.dataset.view);

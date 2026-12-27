@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 using System.Diagnostics;
@@ -29,7 +29,8 @@ internal static class Program {
         bool created;
         using(var single=new Mutex(true,"Local\\CodexBridges.Desktop."+root.ToLowerInvariant().GetHashCode().ToString("x8")+(smoke==null?"":".smoke"),out created)) {
             if(!created) {
-                IntPtr h=FindWindow(null,"Codex Bridges");
+                IntPtr h=FindWindow(null,"AgentBridge One");
+                if(h==IntPtr.Zero)h=FindWindow(null,"Codex Bridges");
                 if(h!=IntPtr.Zero){ShowWindowAsync(h,9);SetForegroundWindow(h);}
                 return 0;
             }
@@ -55,7 +56,7 @@ internal sealed class MonitorWindow : Form {
     public int ExitCode {get;private set;}
     public MonitorWindow(string installRoot,string smokeDirectory){
         root=installRoot;smoke=smokeDirectory;
-        Text="Codex Bridges"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text="AgentBridge One"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen;
         MinimumSize=new Size(720,540);
         Rectangle area=Screen.PrimaryScreen.WorkingArea;
@@ -64,7 +65,7 @@ internal sealed class MonitorWindow : Form {
         BackColor=Color.FromArgb(241,245,250);
         view.Dock=DockStyle.Fill;view.Visible=false;Controls.Add(view);
         status.Dock=DockStyle.Fill;status.TextAlign=ContentAlignment.MiddleCenter;status.Font=new Font("Segoe UI",12f);
-        status.Text="Codex Bridges · 正在连接本机协作监看";Controls.Add(status);
+        status.Text="AgentBridge One · 正在连接本机协作工作台";Controls.Add(status);
         retry.Text="重新连接";retry.Height=42;retry.Dock=DockStyle.Bottom;retry.Visible=false;
         retry.Click+=async delegate{await Connect();};Controls.Add(retry);retry.BringToFront();
         http.Timeout=TimeSpan.FromSeconds(2);
@@ -165,7 +166,7 @@ internal sealed class MonitorWindow : Form {
     void Fail(string reason){
         if(closed)return;
         if(smoke!=null){Directory.CreateDirectory(smoke);File.WriteAllText(Path.Combine(smoke,"error.txt"),reason);ExitCode=1;Close();return;}
-        status.Text="Codex Bridges\n\n"+reason;status.Visible=true;status.BringToFront();view.Visible=false;retry.Visible=true;retry.BringToFront();
+        status.Text="AgentBridge One\n\n"+reason;status.Visible=true;status.BringToFront();view.Visible=false;retry.Visible=true;retry.BringToFront();
     }
     async Task SmokeTest(){
         if(closed||current==null)return;

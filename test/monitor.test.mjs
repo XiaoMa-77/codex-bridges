@@ -31,7 +31,20 @@ test('local monitor respects project roots, authentication, live updates and sco
   const favicon=await fetch(origin+'/brand.ico');
   assert.match(favicon.headers.get('content-type'),/^image\/x-icon/);
   assert.equal(new Uint8Array(await favicon.arrayBuffer())[2],1);
-  assert.match(await (await fetch(origin+'/')).text(),/src="\/brand.svg"/);
+  const page=await (await fetch(origin+'/')).text();
+  assert.match(page,/src="\/brand.svg"/);
+  assert.match(page,/AgentBridge One/);
+  assert.match(page,/href="\/one.css"/);
+  const theme=await fetch(origin+'/one.css');
+  assert.match(theme.headers.get('content-type'),/^text\/css/);
+  assert.match(await theme.text(),/AgentBridge One/);
+  assert.match(page,/src="\/theme-init.js"/);
+  assert.match(page,/src="\/select-ui.js"/);
+  for(const name of ['theme-init.js','select-ui.js']){
+    const script=await fetch(origin+'/'+name);
+    assert.match(script.headers.get('content-type'),/^text\/javascript/);
+    assert.ok((await script.text()).length>20);
+  }
   assert.equal((await fetch(origin+'/api')).status,401);
   assert.equal((await read({origin:'https://example.org'})).status,403);
   assert.equal((await read({},{method:'POST'})).status,405);

@@ -8,7 +8,7 @@
 
 ### 完整安装（网页 + 桌面 App）
 
-从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并完整解压，双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和桌面快捷方式安装。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
+从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并完整解压，双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和 AgentBridge One 桌面快捷方式安装。原命令、安装目录及 MCP 名称不变。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
 
 ### 使用安装向导
 

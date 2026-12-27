@@ -1,6 +1,8 @@
-<p align="center"><img src="monitor/brand.svg" alt="Codex Bridges — The Span" width="112"></p>
+<p align="center"><img src="monitor/brand.svg" alt="AgentBridge One — The Span" width="112"></p>
 
-# Codex Bridges
+# AgentBridge One
+
+> 原 Codex Bridges，双向 MCP、技能名称、历史数据和原仓库链接保持兼容。
 
 <p align="center"><strong>一个 AI 执行，另一个 AI 独立复核，最终由你决定。</strong></p>
 
@@ -15,28 +17,28 @@
 [![GitHub stars](https://img.shields.io/github/stars/XiaoMa-77/codex-bridges)](https://github.com/XiaoMa-77/codex-bridges/stargazers)
 [![Release downloads](https://img.shields.io/github/downloads/XiaoMa-77/codex-bridges/total)](https://github.com/XiaoMa-77/codex-bridges/releases)
 
-一个助手负责编写代码，另一个助手独立检查，发现问题就退回修改，最终由你确认验收。Codex Bridges 将 Codex 与 Antigravity 的本地 CLI 双向连接起来，让你保留原生客户端，并通过同一个网页或桌面 App 掌握协作进程。
+一个助手负责编写代码，另一个助手独立检查，发现问题就退回修改，最终由你确认验收。AgentBridge One 将 Codex 与 Antigravity 的本地 CLI 双向连接起来，让你保留原生客户端，并通过同一个网页或桌面 App 掌握协作进程。
 
-![三方交流、实验记录入口、任务进度和底部验收框](docs/images/research/workspace.png)
+![AgentBridge One 三方协作、任务进度、完整模型记录和运行耗时](docs/images/v3.6/workspace-dark.png)
 
-*v3.4.0 监看页，使用模拟数据。[查看窄屏布局](docs/images/research/compact.png)。*
+*v3.6.0 实际监看页，模拟数据。[1280×800 浅色布局](docs/images/v3.6/workspace-light-1280.png) · [更多菜单](docs/images/v3.6/more.png)。*
 
-**[下载 Windows 正式版 v3.5.0](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/codex-bridges-v3.5.0.zip)** · [SHA-256 校验文件](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.5.0/SHA256SUMS.txt) · [安装条件](docs/setup.md)
+**[下载 Windows 正式版 v3.6.0](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.6.0/codex-bridges-v3.6.0.zip)** · [SHA-256 校验文件](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.6.0/SHA256SUMS.txt) · [安装条件](docs/setup.md)
 
-v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展示指挥方与执行方信息，支持批量删除和恢复。保留 v3.4.0 的实验复现、断点续作、讨论纪要等科研工具。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。
+**v3.6.0 正式更名为 AgentBridge One**，重构双主题工作台，顶栏只保留五个主要控件，低频操作收进「更多」。右侧统一概览、验收和执行时间线，下一轮与本轮模型信息独立显示。保留动态模型强度和角色、批量删除与恢复、实验复现、断点续作、讨论纪要等功能。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。
 
 | 发起端 | 在新会话里输入 | 执行端 |
 | --- | --- | --- |
 | Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
 | Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
 
-**三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过「协作设置」切换项目模式、管理用量提醒和导出记录。「文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
+**三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过右上角「更多 → 协作设置」切换项目模式、管理用量提醒和导出记录。「更多 → 文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
 
 ## 模型与角色设置
 
 新会话先选择 Codex 与 Antigravity 各自的具体模型和思考强度，默认 Antigravity 指挥、Codex 执行。旧会话也可点击右上角 **角色与模型 → 保存设置**，随时交换角色或更换模型及强度；新设置下一轮执行生效，不中断当前工作。右侧同步显示下一轮两端设置和本轮历史记录。
 
-<p align="center"><img src="docs/images/v3.5/models.png" width="92%" alt="模型、思考强度与角色设置，使用模拟数据"></p>
+<p align="center"><img src="docs/images/v3.6/models.png" width="92%" alt="模型、思考强度与角色设置，使用模拟数据"></p>
 
 ## 科研工具
 
@@ -57,7 +59,7 @@ v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展�
 
 [实验记录、续作和纪要指南](docs/room.md#实验复现断点续作和讨论纪要) · [引用、只读分支与定时任务](docs/room.md#科研工具与定时任务)
 
-**会话管理** · 左侧「批量管理」支持多选、全选、批量移入回收站；回收站支持多选、全选及批量恢复。左侧会话「⋯」仍支持单条重命名、置顶、收藏、归档或删除。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
+**会话管理** · 左侧「批量」支持多选、全选、批量移入回收站；回收站支持多选、全选及批量恢复。左侧会话「⋯」仍支持单条重命名、置顶、收藏、归档或删除。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
 
 <p align="center"><img src="docs/images/v3.5/bulk.png" width="48%" alt="批量选择（模拟数据）"><img src="docs/images/v3.5/recycle.png" width="48%" alt="回收站批量恢复（模拟数据）"></p>
 
@@ -85,7 +87,7 @@ v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展�
 
 **执行事件 · 深色主题**
 
-切换到「执行事件」可查看文件变更、测试起止时间和退出码。聊天框仍在底部，你可以对照测试结果直接追问。
+切换到右侧「执行」可查看文件变更、测试起止时间和退出码。聊天框仍在底部，你可以对照测试结果直接追问。
 
 ![深色执行时间线，展示桌面和移动端测试耗时，以及底部聊天框](docs/images/events-discussion.png)
 
@@ -98,7 +100,7 @@ v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展�
 
     .\Install-Full.cmd
 
-3. 安装向导选择允许访问的项目目录，确认安装。完成后从桌面快捷方式打开 Codex Bridges，或双击 Open-Monitor.cmd 打开浏览器监看。
+3. 安装向导选择允许访问的项目目录，确认安装。完成后从桌面快捷方式打开 AgentBridge One，或双击 Open-Monitor.cmd 打开浏览器监看。
 4. 重新打开 Antigravity 和 Codex 会话，分别使用 /codex_bridges 与 $codex-bridges 测试。分别调用 `codex_recent` 和 `agy_recent` 检查双向连接，返回空列表也正常；这一步无须消耗模型额度。确认桌面快捷方式和 `Open-Monitor.cmd` 均能打开监看界面。
 
 网页和桌面端共享同一个本机任务数据库，同时打开也不会重复执行任务。若只要网页，仍可运行 Install.cmd；若只为已有桥接补装 App，则运行 Install-Desktop.cmd。
@@ -187,7 +189,7 @@ v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展�
 
 ## 后端与接口
 
-![Codex Bridges 系统架构：双向任务派发、原生执行、任务档案和网页与桌面端统一监看](docs/images/architecture.png)
+![AgentBridge One 系统架构：双向任务派发、原生执行、任务档案和网页与桌面端统一监看](docs/images/architecture.png)
 
 [查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](monitor/LICENSE-lobe-icons.txt)。
 
@@ -204,7 +206,16 @@ v3.5.0 新增随时切换两端模型、思考强度和角色，右侧分别展�
 | `codex_interrupt` | 请求停止当前执行器管理的任务，随后用 `codex_wait` 确认终态。 |
 | `codex_review` | 提交 `taskId`、`decision` 和 `evidence`。`revise` 还需要 `feedback`，会自动返回新的返工任务。 |
 
-在仓库根目录执行 `node --test` 可运行离线测试，覆盖选择检查、按需启动、模拟执行、验收返工和数据一致性。测试使用临时目录，不消耗模型额度。
+在仓库根目录运行以下命令。Node 离线测试覆盖双向协议、模型、验收、回收站、数据一致性和安装器前端资产清单。Playwright 使用真实浏览器、合成会话和临时环回服务验证响应式布局、主题切换、键盘选择、角色保存、批量恢复、验收与科研工具，不消耗模型额度。
+
+```powershell
+node --test
+python -m pip install playwright
+python -m playwright install chromium
+python test/ui-browser.py
+```
+
+测试源码：[Node 测试](test/) · [浏览器测试](test/ui-browser.py) · [合成数据服务](scripts/ui-fixture.mjs) · [CI 流程](.github/workflows/ci.yml)。正常安装使用不要求 Playwright。
 
 ### 监看动效
 

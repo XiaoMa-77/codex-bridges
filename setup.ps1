@@ -8,7 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 try {
-    Write-Host 'Codex Bridges | Windows 安装向导' -ForegroundColor Cyan
+    Write-Host 'AgentBridge One | Windows 安装向导' -ForegroundColor Cyan
     Write-Host '仅安装到当前 Windows 用户。请先登录本机 Antigravity 和 Codex。'
     $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $node) { throw '找不到 Node.js。请安装 Node.js 24 或以上版本后重试。' }

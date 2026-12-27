@@ -91,6 +91,7 @@ const Room=(()=>{
     $('recipient').value=match?'@'+(names[who]||'全部')+' ':'';
     $('recipient').options[0].textContent=names[r.status==='running'?r.worker:(data.nextWorker||r.worker)]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
     $('recipient').disabled=$('attachFile').disabled=posting;
+    AgentSelect.sync($('recipient'));
     setText($('hold'),room().paused?'继续协作':'暂停派单');
     $('picked').hidden=!list.length;
     $('picked').replaceChildren(...list.map((file,i)=>{
@@ -144,20 +145,28 @@ const Room=(()=>{
       const active=['inProgress','running'].includes(step?.status);
       return [r.gate?'等待方案':r.phase==='queued'?'排队中':r.phase==='thinking'?'思考中':active?(step.type==='fileChange'?'修改文件':step.type==='commandExecution'?'执行命令':'使用工具'):r.live?'输出中':'等待响应',Math.max(step?.at||0,r.firstOutput||0,r.started||0,r.created||0,r.messages.findLast(m=>m.kind==='progress')?.at||0)];
     }
-    for(const [i,who] of ['antigravity','codex','me'].entries()){
+    const participants=$('members');
+    const executor=r.worker==='antigravity'?'antigravity':'codex';
+    const leader=executor==='codex'?'antigravity':'codex';
+    for(const [i,who] of [leader,executor,'me'].entries()){
       const [state,at]=statusFor(who),s=age(at);
       const text=state+(s==null?'':' · '+(s<60?s+' 秒':s<3600?Math.floor(s/60)+' 分':s<86400?Math.floor(s/3600)+' 小时':Math.floor(s/86400)+' 天')+'前');
-      let item=$('members').children[i];
+      let item=Array.from(participants.children).find(node=>node.dataset.assistant===who);
       if(!item){
-        item=el('span');item.append(el('i','avatar '+(i===0?'lead':i===1?'worker':'human')),el('b','',names[who]||'我'),el('small'));
-        if(i===2)item.firstChild.append($('humanPortrait').content.cloneNode(true));
-        $('members').append(item);
+        item=el('span','agentNode');item.dataset.assistant=who;
+        const name=el('b','agentName'),marker=el('span','agentRole');
+        name.append(el('strong','',names[who]||'我'),marker);
+        item.append(el('i','avatar'),name,el('small','agentState'));
+        if(who==='me')item.firstChild.append($('humanPortrait').content.cloneNode(true));
       }
-      if(who!=='me'){
-        item.firstChild.className='avatar '+(who===r.worker?'worker':'lead')+' '+names[who];
-        setText(item.children[1],names[who]+' · '+(who===r.worker?'执行':'指挥'));
-      }
-      setText(item.lastChild,text);item.title=text;
+      const role=who==='me'?'human':who===executor?'executor':'commander';
+      item.dataset.role=role;
+      item.dataset.busy=String(['正在复核','只读讨论','修改文件','执行命令','使用工具','输出中','思考中','排队中','等待响应'].includes(state));
+      item.dataset.waiting=String(who==='me'&&['等待确认','等待决策'].includes(state));
+      item.firstChild.className='avatar '+(who==='me'?'human':who===executor?'worker '+names[who]:'lead '+names[who]);
+      setText(item.children[1].lastChild,who==='me'?'决策':who===executor?'执行':'指挥');
+      setText(item.lastChild,text);item.title=(names[who]||'我')+' · '+text;
+      if(participants.children[i]!==item)participants.insertBefore(item,participants.children[i]||null);
     }
   }
   function draw(r){
@@ -174,11 +183,11 @@ const Room=(()=>{
     $('gate').hidden=r.choosing||!r.gate;
     $('gate').disabled=busy(r)||!!prefs.paused||['planning','plan','released'].includes(r.gate);
     setText($('gate'),gates[r.gate]||'');
-    setText($('versionsBtn'),'文件版本 · '+data.rounds.reduce((n,t)=>n+(t.versions?.files?.length||0),0));
+    setText($('versionsBtn').querySelector('span'),'文件版本 · '+data.rounds.reduce((n,t)=>n+(t.versions?.files?.length||0),0));
     for(const task of data.tasks){
       const key=task.id, state=task.status==='failed'||task.status==='interrupted'?'执行异常':task.gate&&['authorize','review','approve','retry'].includes(task.gate)?gates[task.gate]:task.needsInput?'需要你的意见':task.review==='awaiting_user'?'等待你验收':null;
       if(previous&&state&&notices.get(key)!==state&&readSetting('localStorage','bridges.alerts')==='on'&&window.Notification?.permission==='granted'){
-        try{const note=new Notification('Codex Bridges · '+state,{tag:key,body:'打开任务中心查看进度'});note.onclick=()=>{window.focus();selectTask(key);};}catch{}
+        try{const note=new Notification('AgentBridge One · '+state,{tag:key,body:'打开任务中心查看进度'});note.onclick=()=>{window.focus();selectTask(key);};}catch{}
       }
       notices.set(key,state);
     }
@@ -276,7 +285,7 @@ const Room=(()=>{
     $('batchControls').hidden=!batch;
     $('list').classList.toggle('selecting',batch);
     $('batchToggle').setAttribute('aria-pressed',String(batch));
-    setText($('batchToggle'),batch?'退出多选':'批量管理');
+    setText($('batchToggle'),batch?'退出':'批量');
     setText($('batchCount'),batchIds.size+' 项');
     $('batchAll').checked=eligible.length>0&&eligible.every(id=>batchIds.has(id));
     $('batchAll').indeterminate=batchIds.size>0&&!$('batchAll').checked;
