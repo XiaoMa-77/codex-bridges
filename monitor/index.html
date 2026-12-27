@@ -53,7 +53,7 @@
     </div>
     <div class="sideTitle"><select id="collection" aria-label="任务中心"><option value="active">最近会话</option><option value="attention">等我处理</option><option value="queue">任务队列</option><option value="star">我的收藏</option><option value="archived">已归档</option><option value="all">全部会话</option></select> <span id="count">0</span><button id="latest" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg>跟随最新</button></div>
     <nav id="list" aria-label="最近会话"></nav>
-    <button id="storageBtn" class="binLink">存储管理</button>
+    <button id="storageBtn" class="binLink"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></svg>存储管理</button>
     <button id="openBin" class="binLink"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>回收站<span id="binCount">0</span></button>
     <footer><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m9 12 2 2 4-5"/></svg>本机协作 <span>127.0.0.1</span></footer>
   </aside>
@@ -72,7 +72,7 @@
       <div id="heading">
         <div class="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg></div>
         <div class="project"><h2 id="title"></h2><div class="location"><span id="path"></span><button id="copyPath" class="icon" title="复制项目路径" aria-label="复制项目路径"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#copy-icon"/></svg></button></div></div>
-        <button class="roomAction" id="labBtn">科研工具</button>
+        <button class="roomAction" id="labBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>科研工具</button>
         <button class="roomAction" id="versionsBtn">文件版本</button>
         <button class="roomAction" id="roomBtn">协作设置</button>
         <a id="native" hidden>在 Codex 打开<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
@@ -97,7 +97,7 @@
             <div class="editor">
               <div id="picked" hidden></div>
               <input id="pick" hidden type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,.tsv,.json,.xml,.yaml">
-              <textarea id="myMessage" aria-label="我的消息" rows="1" maxlength="12000" placeholder="@ 指定助手，或直接输入要求。可拖入文件、粘贴截图…" title="Enter 发送，Shift + Enter 换行"></textarea>
+              <textarea id="myMessage" aria-label="我的消息" rows="1" maxlength="12000" placeholder="输入消息或 @ 助手，可粘贴截图…" title="Enter 发送，Shift + Enter 换行"></textarea>
               <div class="composeLine">
                 <button id="attachFile" type="button" aria-label="添加附件" title="添加附件 · 支持拖入或粘贴图片"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8.5 8.5a5.7 5.7 0 0 1-8-8l9-9a4 4 0 1 1 5.7 5.7L9 17.4a2 2 0 1 1-2.8-2.8l8.2-8.2"/></svg></button>
                 <select id="recipient" aria-label="消息接收方"><option value="">执行方</option><option value="@Codex ">@Codex</option><option value="@Antigravity ">@Antigravity</option><option value="@全部 ">@全部</option><option value="@互审 ">@互审 · 4 次只读调用</option></select>
@@ -120,14 +120,13 @@
     </section>
   </main>
   <dialog id="lab" aria-labelledby="labTitle" class="roomDialog">
-    <div class="dialogTitle"><h2 id="labTitle">科研工具</h2><button data-close aria-label="关闭科研工具">×</button></div>
-    <p id="labPath"></p>
+    <div class="dialogTitle"><span class="labMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg></span><div><h2 id="labTitle">科研工具</h2><p id="labPath"></p></div><button data-close aria-label="关闭科研工具">×</button></div>
     <nav id="labNav" class="buttons" aria-label="科研工具">
-      <button data-view="experiment">实验复现</button><button data-view="resume">断点续作</button><button data-view="minutes">讨论纪要</button>
-      <button data-view="compare">验收对比</button><button data-view="memory">项目记忆</button>
-      <button data-view="templates">任务模板</button><button data-view="schedule">定时任务</button>
+      <button data-view="experiment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>实验复现</button><button data-view="resume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m1-3 6 4-6 4Z"/></svg>断点续作</button><button data-view="minutes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h4"/></svg>讨论纪要</button>
+      <button data-view="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7v16H3zM14 4h7v16h-7zM5.5 9h2m9 0h2m-13 4h2m9 0h2"/></svg>验收对比</button><button data-view="memory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>项目记忆</button>
+      <button data-view="templates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17h7m-3.5-3.5v7"/></svg>任务模板</button><button data-view="schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4m-4 6v3l2 1"/></svg>定时任务</button>
     </nav>
-    <section id="labBody"></section><p id="labStatus" role="status"></p>
+    <div id="labPane"><section id="labBody"></section><p id="labStatus" role="status"></p></div>
   </dialog>
   <dialog id="sessionMenu" aria-label="管理会话" class="roomDialog">
     <strong id="menuTitle"></strong>

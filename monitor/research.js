@@ -8,7 +8,7 @@ const Lab=(()=>{
     ['论文返修','@全部 逐条对照审稿意见与最新修订，给出所在章节、修改证据、遗漏和建议回复。']
   ];
   const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':n>=1024?(n/1024).toFixed(1)+' KiB':n+' B';
-  let round,rounds,version=0;
+  let round,rounds,experimentId,version=0;
   const post=(op,values={},id=round.id)=>Room.post('research',{op,...values},id);
   const body=()=>$('labBody');
   const note=text=>setText($('labStatus'),text);
@@ -42,7 +42,7 @@ const Lab=(()=>{
     if(id!==data?.rounds.at(-1)?.id||editing!==id||posting||$('composer').hidden)throw Error('请先打开可以发言的会话');
     const next=input.value?input.value+'\n\n'+text:text;
     if(next.length>input.maxLength)throw Error('草稿过长，请先精简');
-    if($('lab').open)$('lab').close();
+    if($('lab').open){if(!allowClose())return;$('lab').close();}
     input.value=next;
     input.dispatchEvent(new Event('input'));
     input.focus();
@@ -80,7 +80,10 @@ const Lab=(()=>{
     const cols=el('div','labCols');
     for(const [name,r] of [['上轮结果',previous],['本轮结果',round]]){
       if(!r)continue;
-      cols.append(box(name,r.result||r.error||'暂无执行结果'));
+      const output=runSummary(r.result||'');
+      const card=box(name,output.text||r.error||(output.count?'':'暂无执行结果'));
+      if(output.count)card.append(reportLink(r.id,output.count));
+      cols.append(card);
     }
     body().append(cols);
     box('复核依据',round.proposal?.evidence||round.evidence||'尚无独立复核记录');
@@ -92,17 +95,19 @@ const Lab=(()=>{
     if(round.consults.some(c=>c.stage==='failed'))gaps.push('有讨论未完成');
     if(round.review!=='accept')gaps.push('本轮尚未通过人工验收');
     box('仍需核对',gaps.join('\n')||'已有验收记录。具体实验数据及结论仍以原始材料为准。');
-    if(changes.length)body().append(button('比较文件版本',()=>{$('lab').close();$('versionsBtn').click();}));
+    if(changes.length)body().append(button('比较文件版本',()=>{if(allowClose()){$('lab').close();$('versionsBtn').click();}}));
   }
   function memory({notes}){
     info('仅在这个项目目录共享。保存后用于后续执行、只读讨论和自动复核。请只记录已授权的内容，注明证据和适用范围。清空并保存可移除后续引用。');
     const text=field('长期记忆',notes?.body,8000);
     text.placeholder='研究问题、数据版本、排除标准、已确认的结论与依据…';
-    let revision=notes?.revision;
+    const edit=track('memory',[text],notes?.revision);
     body().append(button('保存项目记忆',async()=>{
-      const saved=await post('notes',{body:text.value,revision});
-      revision=saved.revision;
-      note('已保存。不会改写已发送的历史消息。');
+      const seq=version;
+      const snapshot=text.value;
+      const saved=await post('notes',{body:snapshot,revision:edit.revision});
+      if(seq!==version)return;
+      note(edit.saved(saved.revision,[snapshot])?'已保存。不会改写已发送的历史消息。':'还有新的修改未保存');
     },'primary'));
   }
   function templates({templates}){
@@ -154,7 +159,73 @@ const Lab=(()=>{
     },'primary'));
   }
   const runLabels={environment:'实验环境与依赖',command:'复现命令',parameters:'参数与配置',seed:'随机种子',data:'数据版本与划分',checkpoint:'已完成阶段 / 检查点'};
-  const renderRun=run=>Object.entries(runLabels).map(([k,label])=>label+' · '+(run[k]??'未记录')).join('\n');
+  // Unsaved edits stay in this dialog only. Keep their original revision
+  // so a reload of the form cannot silently overwrite another window's edits.
+  const pending=new Map();
+  function track(key,fields,revision){
+    const draft=pending.get(key);
+    if(draft)revision=draft.revision;
+    let original=fields.map(f=>f.value);
+    const update=()=>{
+      const values=fields.map(f=>f.value);
+      if(values.every((v,i)=>v===original[i]))pending.delete(key);
+      else pending.set(key,{values,revision});
+    };
+    fields.forEach((field,i)=>{
+      if(draft)field.value=draft.values[i];
+      field.addEventListener('input',update);
+    });
+    if(draft)note('已恢复未保存的内容');
+    return {
+      get revision(){return revision;},
+      saved(next,values){
+        revision=next;
+        original=values;
+        update();
+        return !pending.has(key);
+      }
+    };
+  }
+  function allowClose(){
+    return !pending.size||confirm('还有未保存的内容。确定放弃并关闭科研工具？');
+  }
+
+  function content(row){
+    if(row.role==='worker'&&['执行结果','最后输出','进度'].includes(row.label))return runSummary(row.text);
+    return {text:row.text};
+  }
+  function runSummary(text){
+    let count=0;
+    if(text.includes('BRIDGE_RUN:')){
+      text=text.replace(/^BRIDGE_RUN:[ \t]*(\{[^\r\n]+\})[ \t]*$/gm,(line,json)=>{
+        try{
+          const run=JSON.parse(json);
+          if(!Object.keys(runLabels).some(k=>run[k]!=null&&(typeof run[k]!=='string'||run[k].trim())))return line;
+          count++;return '';
+        }catch{return line;}
+      }).trim();
+    }
+    return {text,count};
+  }
+  function reportLink(id,count){
+    return button('实验记录 · '+count+' 组  ↗',()=>$('lab').open?show('experiment',id):open('experiment',id),'runLink');
+  }
+  function facts(title,rows){
+    const card=box(title),list=el('dl','labFacts');
+    for(const [name,value] of rows){
+      list.append(el('dt','',name),el('dd',value==null?'missing':'',value??'未记录'));
+    }
+    card.append(list);
+    return card;
+  }
+
+  function formatParameters(value){
+    if(!value?.startsWith('{'))return value;
+    try{
+      const entries=Object.entries(JSON.parse(value));
+      return entries.map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n')||value;
+    }catch{return value;}
+  }
   const formatTime=t=>t?new Date(t).toLocaleString():'未记录';
   function download(data,name,type){
     Room.download(new Blob([data],{type:type+';charset=utf-8'}),name);
@@ -171,11 +242,19 @@ const Lab=(()=>{
     body().append(choose);
     const host=record.host;
     const system=host?[host.platform,host.release,host.arch,'Node '+host.node].join(' · '):'旧任务未记录';
-    box('系统记录 · '+record.worker,[record.model||'模型未记录',record.mode,system,
-      '启动时 Git 提交 · '+(host?.commit||'未记录'),'开始 · '+formatTime(record.started),'结束 · '+formatTime(record.finished)].join('\n'));
+    const agent=record.worker==='antigravity'?'Antigravity':'Codex';
+    facts('系统记录 · '+agent,[
+      ['执行模型',record.model],['访问权限',record.mode==='read-only'?'只读':'工作区可写'],
+      ['桥接主机',system],['Git 提交',host?.commit],
+      ['开始时间',record.started&&formatTime(record.started)],['结束时间',record.finished&&formatTime(record.finished)]
+    ]);
     if(host?.manifests)box('启动时依赖清单 · SHA-256',Object.entries(host.manifests).map(([file,hash])=>file+' · '+hash).join('\n'));
     info('系统信息属于桥接主机。实验解释器、库版本和参数以实际运行记录为准。');
-    for(const [i,report] of record.reports.entries())box('助手报告 · 实验 '+(i+1)+'（未独立核验）',renderRun(report));
+    for(const [i,report] of record.reports.entries()){
+      const card=facts('实验 '+(i+1)+' · 助手报告',Object.entries(runLabels).map(([k,label])=>
+        [label,k==='parameters'?formatParameters(report[k]):report[k]]));
+      card.firstElementChild.append(el('span','labTag','未独立核验'));
+    }
     if(!record.reports.length)info('没有结构化实验报告，可在下方补录。');
     const sources=[...record.inputs,...record.shared];
     const fileList=items=>items.map(f=>f.path+' · '+(f.sha256||'未记录哈希')).join('\n');
@@ -195,10 +274,14 @@ const Lab=(()=>{
       item.rows=2;item.placeholder='未记录';
       details.append(item.parentElement);controls[key]=item;
     }
+    const edit=track(id,Object.values(controls),record.notes.revision);
+    if(pending.has(id))details.open=true;
     const values=()=>Object.fromEntries(Object.entries(controls).map(([key,v])=>[key,v.value]));
     details.append(button('保存本轮补录',async()=>{
-      record.notes=await post('annotate',{revision:record.notes.revision,values:values()},id);
-      if(seq===version)note('已保存到本轮记录');
+      const snapshot=values();
+      record.notes=await post('annotate',{revision:edit.revision,values:snapshot},id);
+      if(seq!==version)return;
+      note(edit.saved(record.notes.revision,Object.values(snapshot))?'已保存到本轮记录':'还有新的修改未保存');
     },'primary'));
     body().append(button('导出复现记录 · JSON',()=>{
       if(Object.keys(controls).some(k=>controls[k].value.trim()!==(record.notes[k]||'')))throw Error('请先保存本轮补录');
@@ -245,6 +328,7 @@ const Lab=(()=>{
     const text=field('续作要求','先检查已完成的工作和可用检查点，避免重复执行，再继续剩余任务。',4000);
     const messageId=crypto.randomUUID();
     body().append(button('确认续作',async()=>{
+      if(pending.size)throw Error('请先保存项目记忆和实验补录，再继续任务。');
       const fresh=mode.value==='fresh';
       if(!text.value.trim())throw Error('请填写续作要求');
       if(!confirm('确认让 '+agent+' 按「'+permission+'」权限继续？将重新调用模型，不会自动验收。'))return;
@@ -252,19 +336,22 @@ const Lab=(()=>{
       if(seq===version){$('lab').close();selectTask(next.taskId);toast('已发起续作');}
     },'primary'));
   }
-  async function show(tab,id=round?.id){
+  async function show(tab,id=experimentId){
     const seq=++version;
-    note('');body().replaceChildren();
+    note('');body().replaceChildren();$('labPane').scrollTop=0;
     for(const b of $('labNav').children)b.setAttribute('aria-pressed',String(b.dataset.view===tab));
     if(tab==='compare')return compare();
     if(tab==='storage')return storage(seq);
     try{
-      if(tab==='experiment')return await recordView(id,seq);
+      if(tab==='experiment'){
+        experimentId=id;
+        return await recordView(id,seq);
+      }
       if(tab==='minutes')return await minuteView(seq);
       if(tab==='resume')return await resumeView(seq);
       const config=await post('open');
       if(seq===version)({templates,schedule,memory})[tab](config);
-    }catch(e){note(e.message);}
+    }catch(e){if(seq===version)note(e.message);}
   }
   async function storage(seq){
     try{
@@ -292,23 +379,29 @@ const Lab=(()=>{
           }));
         }
       }
-    }catch(e){note(e.message);}
+    }catch(e){if(seq===version)note(e.message);}
   }
-  function open(tab){
+  function open(tab,id){
+    pending.clear();
     rounds=data?.rounds||[];round=rounds.at(-1);
     const storage=tab==='storage';
     if(!storage&&!round)return;
     if(!storage)requested=round.id;
+    experimentId=id||round?.id;
     setText($('labTitle'),storage?'存储管理':'科研工具');
     setText($('labPath'),storage?'本机文件占用':$('path').textContent);
     $('labNav').hidden=storage;
-    $('lab').showModal();show(tab);
+    $('labPath').title=$('labPath').textContent;
+    $('lab').showModal();show(tab,id);
   }
   document.addEventListener('DOMContentLoaded',()=>{
+    $('lab').addEventListener('cancel',e=>{if(!allowClose())e.preventDefault();});
+    $('lab').addEventListener('close',()=>{version++;pending.clear();});
+    $('lab').querySelector('[data-close]').onclick=()=>{if(allowClose())$('lab').close();};
     $('labBtn').onclick=()=>open('compare');
     $('resumeBtn').onclick=()=>open('resume');
     $('storageBtn').onclick=()=>open('storage');
     for(const b of $('labNav').children)b.onclick=()=>show(b.dataset.view);
   });
-  return {actions};
+  return {actions,content,reportLink};
 })();

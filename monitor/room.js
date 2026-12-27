@@ -94,7 +94,10 @@ const Room=(()=>{
     setText($('hold'),room().paused?'继续协作':'暂停派单');
     $('picked').hidden=!list.length;
     $('picked').replaceChildren(...list.map((file,i)=>{
-      const b=el('button','',file.name+' ×');b.type='button';b.disabled=posting;
+      const b=el('button');b.type='button';b.disabled=posting;
+      b.title='移除附件 '+file.name;
+      b.setAttribute('aria-label',b.title);
+      b.append(el('span','',file.name),' ×');
       b.onclick=()=>{retry=null;list.splice(i,1);showComposer(current());};
       return b;
     }));

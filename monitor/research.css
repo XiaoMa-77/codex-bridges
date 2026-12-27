@@ -1,34 +1,67 @@
-#lab {width:min(700px,94vw);overscroll-behavior:contain}
-#labPath,#labBody {overflow-wrap:anywhere}
-#labNav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 20px}
-#labNav button {padding:9px 2px}
+/* Research workspace */
+#lab {width:min(900px,94vw);height:min(790px,88dvh);max-height:94dvh;padding:0;overflow:hidden}
+#lab[open] {display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#lab .dialogTitle {grid-column:1/-1;margin:0;padding:16px 20px;border-bottom:1px solid var(--edge);gap:12px}
+.labMark {display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--accent);width:40px;height:40px;border-radius:13px}
+.labMark svg {width:23px;height:23px}
+#lab .dialogTitle div {min-width:0;flex:1}
+#labPath {margin:3px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+#labNav {flex-flow:column nowrap;align-items:stretch;gap:5px;padding:18px 12px;background:var(--well);border-right:1px solid var(--edge);overflow:auto}
+#labNav button {justify-content:start;gap:11px;min-height:40px;border-color:transparent;background:transparent;white-space:nowrap}
+#labNav button:hover {background:var(--panel)}
+#labNav button[aria-pressed=true] {background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--accent);font-weight:650}
+#labNav svg,#labBtn svg {width:17px;height:17px}
+#labBtn {gap:6px;color:var(--accent)}
+#labPane {min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 24px;overflow-wrap:anywhere}
+#lab:has(#labNav[hidden]) {width:min(660px,94vw);grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 #labBody p {white-space:pre-wrap}
+#labBody>:first-child {margin-top:0}
 #labStatus {color:var(--accent);margin-bottom:0}
-.labCard {padding:15px 16px;margin:10px 0;background:var(--well);border:1px solid var(--edge);border-radius:13px;min-width:0}
+#labStatus:not(:empty) {position:sticky;bottom:0;background:var(--panel);padding:8px 0}
+.labCard {padding:15px 16px;margin:12px 0;background:var(--well);border:1px solid var(--edge);border-radius:13px;min-width:0}
 .labCard strong {font-size:14px;color:var(--ink)}
 .labCard p {max-height:240px;overflow:auto}
+.labCard p:last-child {margin-bottom:0}
 .labCard button+button {margin-left:8px}
+.labTag {display:inline-block;font-size:11px;font-weight:500;color:var(--pending);border-radius:6px;padding:3px 7px;margin-left:9px;background:color-mix(in srgb,currentColor 10%,transparent)}
+.labFacts {display:grid;grid-template-columns:122px minmax(0,1fr);gap:9px 16px;font-size:13px;line-height:1.55;margin:12px 0 0;border-top:1px solid var(--edge);padding-top:12px;font-variant-numeric:tabular-nums}
+.labFacts dt,.labFacts .missing {color:var(--muted)}
+.labFacts dd {margin:0;white-space:pre-wrap;color:var(--ink)}
+.labFacts dt {font-size:12px}
+#labBody>select {text-overflow:ellipsis}
+#labBody>button {margin:4px 6px 4px 0}
 .labCols {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
 .labCols .labCard {margin:0}
 .labField {display:grid;gap:7px;margin:16px 0;font-size:13px;font-weight:600}
 .labField textarea {font:inherit;font-weight:400;line-height:1.65;resize:vertical;padding:12px;color:var(--ink);background:var(--well);border:1px solid var(--edge);border-radius:10px;min-height:138px;width:100%}
-#lab button.primary {background:var(--accent);color:var(--panel);border-color:transparent}
+#lab button.primary {background:var(--accent);color:var(--on-accent);border-color:transparent}
+#lab details summary {cursor:pointer;color:var(--accent);font-weight:600}
+#lab details textarea {min-height:62px;background:var(--panel)}
+#lab details .labField {margin:12px 0}
+#resumeBtn {color:var(--accent);margin-top:12px}
 .msgTools {display:inline-flex;gap:7px}
 .msgTools button {font-size:11px;color:var(--muted);padding:4px 0}
 .msgTools button:hover,.msgTools button:focus-visible {color:var(--accent);text-decoration:underline}
 .who {flex-wrap:wrap}
-#recipient {max-width:124px}
-#labBtn {color:var(--accent)}
-@media(max-width:540px){
- #labNav {grid-template-columns:1fr 1fr}
- #labNav button {min-height:36px}
- .msgTools button {padding:6px 2px}
+.runLink {display:block;padding:6px 11px;background:color-mix(in srgb,var(--accent) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent);font-size:13px;font-weight:600;border-radius:9px}
+.runLink:hover {border-color:currentColor}
+.runLink:not(:first-child) {margin-top:10px}
+@media(max-width:680px){
+  #lab[open] {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);height:94dvh}
+  #lab .dialogTitle {padding:12px 14px;gap:9px}
+  #lab h2 {font-size:17px}
+  #labNav {flex-flow:row wrap;padding:8px;gap:4px;border-right:0;border-bottom:1px solid var(--edge)}
+  #labNav button {justify-content:center;flex:1 1 calc(25% - 4px);font-size:12px;padding:6px 0;min-height:34px;gap:5px}
+  #labPane {padding:14px}
+  .labFacts {grid-template-columns:102px minmax(0,1fr);gap:9px 10px}
+  .labCard {padding:13px}
+  .msgTools button {padding:6px 2px}
 }
-
-#lab details summary {cursor:pointer;color:var(--accent);font-weight:600}
-#lab details textarea {min-height:62px;background:var(--panel)}
-#lab details .labField {margin:12px 0}
-#labStatus:not(:empty) {position:sticky;bottom:0;background:var(--panel);padding:8px 0}
-#resumeBtn {color:var(--accent);margin-top:12px}
-#labNav {grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
-@media(max-width:540px){#labNav {grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){
+  #labBtn svg,#labNav svg {display:none}
+}
+@media(max-height:440px){
+  #lab .dialogTitle {padding-block:6px}
+  #labNav {padding-block:4px}
+  #labNav button {min-height:30px}
+}

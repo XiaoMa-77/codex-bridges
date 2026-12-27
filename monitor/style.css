@@ -234,6 +234,11 @@ tbody tr:hover {background:var(--raised)}
 .files {font-family:var(--mono)}
 .details {min-width:0;display:flex;flex-direction:column;gap:var(--gap);overflow-anchor:auto}
 .details section {padding:var(--inset);flex:none}
+.details #timings {grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 0 23px;row-gap:12px}
+.details .metric {padding-inline:8px}
+.details .metric:nth-child(4) {border:0}
+.details .metric b {margin-top:3px;font-size:13px}
+.details #track {bottom:10px}
 #badge {padding:3px 9px;border-radius:20px;background:color-mix(in srgb,var(--status,var(--muted)) 11%,transparent);font-size:12px}
 #steps {list-style:none;padding:0;margin-top:14px}
 .step {display:flex;align-items:center;gap:11px;min-height:38px;position:relative;color:var(--muted);font-size:13px}
@@ -267,8 +272,8 @@ tbody tr:hover {background:var(--raised)}
 .clip .markdown>:last-child {margin-bottom:13px}
 dl {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:12px 16px;font-size:13px}
 dt {color:var(--muted)}
-dd {justify-self:end;text-align:right;overflow-wrap:anywhere;max-width:100%;color:var(--text)}
-dd:first-of-type {color:var(--worker);background:color-mix(in srgb,var(--worker) 10%,transparent);border-radius:7px;padding:3px 8px;font:600 12px/1.6 var(--mono)}
+#metadata dd {justify-self:end;text-align:right;overflow-wrap:anywhere;max-width:100%;color:var(--text)}
+#metadata dd:first-of-type {color:var(--worker);background:color-mix(in srgb,var(--worker) 10%,transparent);border-radius:7px;padding:3px 8px;font:600 12px/1.6 var(--mono)}
 
 /* 09 · Toast / floating controls */
 #toast,#jump {position:absolute;inset:auto auto 18px 50%;transform:translateX(-50%);padding:9px 17px;color:var(--ink);white-space:nowrap;border-radius:24px;background:color-mix(in srgb,var(--raised) 86%,transparent);backdrop-filter:blur(16px);border:1px solid var(--edge);box-shadow:inset 0 1px var(--glint),0 4px 18px #03092120;z-index:2;font-weight:550}
@@ -341,12 +346,8 @@ body.still::before,body.still::after,.still :is(.session,.working small,#sync,#b
   #heading {gap:9px;margin-top:12px}
   #title {font-size:18px}
   #native,#pause {padding:7px 9px;font-size:12px}
-  #timings {grid-template-columns:repeat(3,minmax(0,1fr));padding:11px 0 21px;row-gap:10px}
-  .metric:nth-child(4) {border:0}
-  .metric b {margin-top:3px}
-  #track {bottom:9px}
   .grid {display:flex;flex-direction:column;overflow:auto}
-  .grid article {flex:none;height:clamp(295px,calc(100dvh - 294px),760px)}
+  .grid article {flex:none;height:100%;min-height:280px}
   .details {overflow:visible;flex:none}
   article>.bar {height:46px}
   .entry {padding-left:34px;font-size:13px}
@@ -361,7 +362,6 @@ body.still::before,body.still::after,.still :is(.session,.working small,#sync,#b
   header {gap:4px}
   #pause svg,.tabs svg {display:none}
   .tabs {width:145px}
-  .who {flex-wrap:wrap}
   .metric b,.metric:first-child b {font-size:13px}
   .metric {padding-inline:6px}
 }
@@ -436,9 +436,3 @@ article:has(#composer:not([hidden])) #jump {bottom:calc(var(--composer-height,12
 #composer button:disabled {cursor:default}
 #composer button:enabled:hover {transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 3px 10px var(--edge)}
 #composer button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
-@container (max-width:385px) {
-  .composeLine {gap:6px}
-  .composeLine button {padding-inline:10px}
-  .composeLine:has(#approve:not([hidden])) #discussionStatus {max-width:calc(100% - 191px)}
-}
-@media(max-width:940px){.grid article:has(#composer:not([hidden])){min-height:460px}}

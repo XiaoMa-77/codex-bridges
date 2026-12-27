@@ -283,7 +283,7 @@ function showList(){
     const [name,badge,preview,when]=node.children;
     setText(name,row.mark+(row.title||project(row.project)));
     setText(badge,row.label);
-    setText(preview,row.first?.replaceAll(row.project,'当前项目').replace(/(当前项目目录|当前项目)\s*当前项目/g,'当前项目')||date(row.created));
+    setText(preview,row.first===row.title?project(row.project):row.first?.replaceAll(row.project,'当前项目').replace(/(当前项目目录|当前项目)\s*当前项目/g,'当前项目')||date(row.created));
     setText(when,date(row.created)+'  '+clock(row.created).slice(0,5));
   });
   restore();
@@ -452,14 +452,16 @@ function renderRow(row,node,previous){
   Lab.actions(head,row);
   if(previous?.text===row.text && JSON.stringify(previous?.files)===JSON.stringify(row.files)){expandEntry(node,!toggle.hidden && (folded.get(row.key)??true));return;}
   const scrollers=Array.from(body.querySelectorAll('pre,.tableBox'),box=>box.scrollLeft);
-  body.hidden=!row.text;
-  rich(body,row.text);
+  const content=Lab.content(row);
+  body.hidden=!content.text&&!content.count;
+  rich(body,content.text);
+  if(content.count)body.append(Lab.reportLink(row.roundId,content.count));
   node.querySelector('.fileGrid')?.remove();
   if(row.files)node.append(fileCards(row));
   if(scrollers.length)body.querySelectorAll('pre,.tableBox').forEach((box,index)=>{
     if(scrollers[index])box.scrollLeft=scrollers[index];
   });
-  toggle.hidden=row.text.length<=640 && row.text.split('\n').length<=15;
+  toggle.hidden=content.text.length<=640 && content.text.split('\n').length<=15;
   expandEntry(node,!toggle.hidden && (folded.get(row.key)??(kind!=='system' && !node.classList.contains('streaming'))));
 }
 function setFollow(on){
@@ -469,6 +471,9 @@ function setFollow(on){
   pressed($('follow'),on);
   $('jump').hidden=on;
   setText($('jump').lastChild,unread?unread+' 条新消息':'回到最新');
+}
+function stickToLatest(){
+  if(following&&!jumping&&feed.clientHeight)feed.scrollTop=feed.scrollHeight;
 }
 const atBottom=area=>area.scrollHeight-area.scrollTop-area.clientHeight<32;
 let known=new Set();
@@ -497,7 +502,7 @@ function renderFeed(){
     return result;
   });
   if(following){
-    if(!jumping && feed.scrollTop+feed.clientHeight<feed.scrollHeight)feed.scrollTop=feed.scrollHeight;
+    stickToLatest();
   } else {
     restore();
     unread+=arrivals.size;
@@ -544,6 +549,14 @@ function elapsed(ms){
 function duration(a,b){
   return a && b ? elapsed(b-a) : '—';
 }
+// Keep all six metrics available without taking space from short chats.
+const compactTimes=matchMedia('(max-width:760px), (max-height:720px)');
+function placeTimings(){
+  if(compactTimes.matches)$('metadata').before($('timings'));
+  else $('presence').after($('timings'));
+}
+compactTimes.addEventListener('change',placeTimings);
+placeTimings();
 const metrics=Array.from($('timings').querySelectorAll('.metric b'));
 function drawTimings(round,now){
   const {created,launching,started,firstOutput,finished,reviewed,phase}=round;
@@ -551,7 +564,7 @@ function drawTimings(round,now){
   const queueEnd=launching || (phase==='queued'?end:null);
   const startEnd=started || (phase==='starting'?end:null);
   const values=[duration(created,end),duration(created,queueEnd),duration(launching,startEnd),
-    duration(started,firstOutput),duration(started,end),round.review==='pending'?'待验收':duration(finished,reviewed)];
+    duration(started,firstOutput),duration(started,end),round.review==='pending'?'待复核':duration(finished,reviewed||(round.review==='awaiting_user'?now:null))];
   $('timings').classList.toggle('running',round.status==='running');
   values.forEach((value,index)=>setText(metrics[index],value));
   const track=$('track');
@@ -707,6 +720,7 @@ function criteria(round){
 }
 
 const drafts=new Map();
+new ResizeObserver(stickToLatest).observe(feed);
 new ResizeObserver(()=>{feed.parentElement.style.setProperty('--composer-height',$('composer').offsetHeight+'px');}).observe($('composer'));
 const input=$('myMessage');
 let editing,posting=false,retry,seenReview;
@@ -862,6 +876,7 @@ function draw(){
   timeline(viewKey!==tab+':'+data.rounds[0].id);
   renderFeed();
   showComposer(round);
+  stickToLatest();
 }
 function tick(){
   const round=data?.rounds.at(-1), now=Date.now();
