@@ -37,9 +37,11 @@ function fixture() {
     for (const text of ['Inspecting', 'Testing', 'Verifying']) {
       event('item/completed',{item:{type:'agentMessage',phase:'commentary',text}});
     }
-    if (params.input[0].text.includes('stop manually')) return;
+    const checkpoint=params.input[0].text.includes('Saved checkpoint');
+    if (params.input[0].text.includes('stop manually')&&!checkpoint) return;
+    if(checkpoint)require('node:assert/strict').match(params.input[0].text,/Verifying/);
     setTimeout(() => {
-      event('item/completed',{item:{type:'agentMessage',phase:'final_answer',text:done?'corrected':'draft'}});
+      event('item/completed',{item:{type:'agentMessage',phase:'final_answer',text:checkpoint?'resumed from checkpoint':done?'corrected':'draft'}});
       event('turn/completed',{turn:{id:'turn',status:'completed'}});
     }, 120);
   });
@@ -285,5 +287,48 @@ test('strict workflow waits at every boundary; discussion-only never grants writ
     assert.equal(row().decision,null);
     const next=await call('codex_send',{projectDir:root,prompt:'discuss',mode:'workspace-write',workflow:'discuss'});
     assert.equal(db.prepare('SELECT mode FROM tasks WHERE id=?').get(next.taskId).mode,'read-only');
+  }finally{db.close();}
+});
+
+for(const fresh of [false,true])test('resume an interrupted worker via persisted user authorization, fresh='+fresh,{timeout:10000},async t=>{
+  const {root,state,call}=client(t);
+  const task=await call('codex_send',{projectDir:root,prompt:'stop manually',criteria:'keep results',watch:true});
+  const wait=taskId=>call('codex_wait',{taskId,watch:false,waitSeconds:4});
+  await call('codex_interrupt',{taskId:task.taskId});
+  assert.equal((await wait(task.taskId)).status,'interrupted');
+  const db=openStore(state);
+  try{
+    const request={action:'resume',fresh,messageId:'retry-1',text:'continue only missing work'};
+    const inboxId=participate(db,task.taskId,request);
+    assert.throws(()=>participate(db,task.taskId,{...request,messageId:'retry-2'}),/投递/);
+    const next=await call('codex_steer',{taskId:task.taskId,inboxId});
+    assert.equal(next.resumedFrom,task.taskId);
+    assert.equal(next.conversationId===task.conversationId,!fresh);
+    assert.equal(next.mode,'read-only');
+    assert.equal(next.criteria,'keep results');
+    assert.equal((await wait(next.taskId)).result,'resumed from checkpoint');
+    assert.equal(participate(db,task.taskId,request).taskId,next.taskId);
+    assert.throws(()=>participate(db,task.taskId,{...request,messageId:'retry-3'}),/最新/);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM tasks").get().n,2);
+  }finally{db.close();}
+});
+
+test('Antigravity continues interrupted work with the original scope and latest annotated checkpoint',{timeout:12000},async t=>{
+  const {root,state,call}=client(t,false,false,true);
+  const first=await call('agy_send',{projectDir:root,prompt:'analyse measurements',watch:true});
+  const taskId=first.taskId;
+  await call('agy_interrupt',{taskId});
+  const wait=taskId=>call('agy_wait',{taskId,watch:false,waitSeconds:4});
+  assert.equal((await wait(taskId)).status,'interrupted');
+  const db=openStore(state);
+  try{
+    db.prepare('UPDATE tasks SET lab_notes=? WHERE id=?').run(JSON.stringify({checkpoint:'epoch-7'}),taskId);
+    const inboxId=participate(db,taskId,{action:'resume',text:'continue the analysis'});
+    const next=await call('agy_steer',{taskId,inboxId});
+    const final=await wait(next.taskId);
+    assert.equal(final.worker,'antigravity');
+    assert.equal(final.mode,'read-only');
+    assert.equal(final.conversationId,first.conversationId);
+    assert.match(final.result,/continued .*analyse measurements.*epoch-7/s);
   }finally{db.close();}
 });

@@ -346,7 +346,8 @@ function chatRows(rounds){
       rows.push({key:round.id+':'+key,point,roundId:round.id,who,role:who==='我'?'human':who===worker?'worker':who===lead?'lead':'system',label,text,at,raw,continuation});
     }
     if(round.sourceTaskId)rows.push({key:round.id+':handoff',source:round.sourceTaskId,text:'已接续上下文 · 查看来源对话 ↗'});
-    if(round.review==='branch')add('assignment','桥接','只读分支','以下是分支创建时保留的共享文字。当前项目文件仍为实时版本。\n\n'+round.assignment,round.created);
+    if(round.resumedFrom)add('assignment','桥接','断点续作',round.assignment,round.created);
+    else if(round.review==='branch')add('assignment','桥接','只读分支','以下是分支创建时保留的共享文字。当前项目文件仍为实时版本。\n\n'+round.assignment,round.created);
     else if(round.parent)add('assignment','桥接','返工','沿用上一轮的项目、权限和验收条件。',round.created);
     else if(round.assignment?.startsWith('User joined the discussion. Respond to their message within the same scope and permissions:'))add('assignment','桥接','继续讨论','已在原会话开启新一轮。',round.created);
     else add('assignment',lead,round.summaryOnly?'派单摘要':'派单',
@@ -657,6 +658,7 @@ function showDetails(round){
   });
   const legacy=round.review==='pending' && !round.reviewDueAt && round.finished;
   $('requestReview').hidden=!legacy;
+  $('resumeBtn').hidden=!['failed','interrupted'].includes(round.status);
   const hint=round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
     ? (round.reviewing?'正在自动只读复核，完成后仍需你确认。':round.reviewDueAt<=Date.now()?'等待后台只读复核。':'若指挥方未跟进，预计 '+clock(round.reviewDueAt)+' 自动只读复核一次。')
     : needsInput(round)?'复核遇到阻碍，请查看反馈并补充意见。':hints[round.review];

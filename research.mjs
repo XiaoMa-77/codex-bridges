@@ -1,3 +1,4 @@
+import {annotate,experiment,minutes} from './notebook.mjs';
 import {randomUUID} from 'node:crypto';
 import {checkText} from './protocol.mjs';
 import {queueConsult} from './forum.mjs';
@@ -67,6 +68,9 @@ export function researchAction(db,row,input,now=Date.now()){
   return atomic(db,()=>{
     if(deleted(db,room))throw Error('会话已移入回收站');
     switch(input.op){
+      case 'experiment':return experiment(db,row);
+      case 'minutes':return minutes(db,row);
+      case 'annotate':return annotate(db,row,input);
       case 'open':
         return {notes:db.prepare('SELECT body,revision FROM project_notes WHERE project=?').get(key),
           templates:db.prepare('SELECT name,body FROM templates WHERE project=? ORDER BY name').all(key),

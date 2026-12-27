@@ -153,13 +153,115 @@ const Lab=(()=>{
       await show('schedule');
     },'primary'));
   }
-  async function show(tab){
+  const runLabels={environment:'实验环境与依赖',command:'复现命令',parameters:'参数与配置',seed:'随机种子',data:'数据版本与划分',checkpoint:'已完成阶段 / 检查点'};
+  const renderRun=run=>Object.entries(runLabels).map(([k,label])=>label+' · '+(run[k]??'未记录')).join('\n');
+  const formatTime=t=>t?new Date(t).toLocaleString():'未记录';
+  function download(data,name,type){
+    Room.download(new Blob([data],{type:type+';charset=utf-8'}),name);
+  }
+  async function recordView(id,seq){
+    const record=await post('experiment',{},id);
+    if(seq!==version)return;
+    const r=rounds.find(item=>item.id===id);
+    const choose=el('select');
+    choose.setAttribute('aria-label','实验轮次');
+    rounds.forEach((turn,index)=>choose.add(new Option('第 '+(index+1)+' 轮 · '+formatTime(turn.created)+' · '+status(turn),turn.id)));
+    choose.value=id;
+    choose.onchange=()=>show('experiment',choose.value);
+    body().append(choose);
+    const host=record.host;
+    const system=host?[host.platform,host.release,host.arch,'Node '+host.node].join(' · '):'旧任务未记录';
+    box('系统记录 · '+record.worker,[record.model||'模型未记录',record.mode,system,
+      '启动时 Git 提交 · '+(host?.commit||'未记录'),'开始 · '+formatTime(record.started),'结束 · '+formatTime(record.finished)].join('\n'));
+    if(host?.manifests)box('启动时依赖清单 · SHA-256',Object.entries(host.manifests).map(([file,hash])=>file+' · '+hash).join('\n'));
+    info('系统信息属于桥接主机。实验解释器、库版本和参数以实际运行记录为准。');
+    for(const [i,report] of record.reports.entries())box('助手报告 · 实验 '+(i+1)+'（未独立核验）',renderRun(report));
+    if(!record.reports.length)info('没有结构化实验报告，可在下方补录。');
+    const sources=[...record.inputs,...record.shared];
+    const fileList=items=>items.map(f=>f.path+' · '+(f.sha256||'未记录哈希')).join('\n');
+    if(sources.length)box('输入与共享附件 · SHA-256',fileList(sources));
+    if(record.outputs.length)box('成果 · SHA-256',fileList(record.outputs));
+    if(record.versions?.files?.length)box('项目文件变更',record.versions.files.map(f=>f.path+' · '+(f.after||'已移除')).join('\n'));
+    if(record.versions?.partial)info('文件版本只记录了部分内容。');
+    if(record.events.length)box('最近执行事件 · 最多 50 条',record.events.map(e=>[formatTime(e.at),e.label||e.type,e.status,e.exitCode!=null?'退出码 '+e.exitCode:''].join(' ')).join('\n'));
+    if(record.error)box('中断原因',record.error);
+    const details=el('details','labCard'),summary=el('summary','','手动补录 · 本轮');
+    details.append(summary);body().append(details);
+    details.open=!!record.notes.revision||!record.reports.length;
+    info('请勿填入密钥或身份凭据。补录与原始报告分开保存，续作时会作为参考提供给执行方。');
+    const controls={};
+    for(const [key,label] of Object.entries(runLabels)){
+      const item=field(label,record.notes[key],2000);
+      item.rows=2;item.placeholder='未记录';
+      details.append(item.parentElement);controls[key]=item;
+    }
+    const values=()=>Object.fromEntries(Object.entries(controls).map(([key,v])=>[key,v.value]));
+    details.append(button('保存本轮补录',async()=>{
+      record.notes=await post('annotate',{revision:record.notes.revision,values:values()},id);
+      if(seq===version)note('已保存到本轮记录');
+    },'primary'));
+    body().append(button('导出复现记录 · JSON',()=>{
+      if(Object.keys(controls).some(k=>controls[k].value.trim()!==(record.notes[k]||'')))throw Error('请先保存本轮补录');
+      download(JSON.stringify(record,null,2),'experiment-'+r.id+'.json','application/json');
+    }));
+  }
+
+  async function minuteView(seq){
+    const result=await post('minutes');
+    if(seq!==version)return;
+    info('共 '+result.rounds+' 轮 · 本机按关键词摘录共享发言，不调用模型。未纳入定向讨论。议题和建议可能已经解决，请对照原文核实。');
+    const lines=['# 讨论纪要',result.subject||'',result.conversation,'本地摘录，助手意见不代表用户决定。'];
+    for(const [key,label] of Object.entries({decisions:'用户已确认',agreement:'共识线索',issues:'分歧与风险',next:'用户要求与后续建议',findings:'主要发言摘录'})){
+      const items=result[key].map(m=>'['+m.ref+'] '+m.text);
+      const section=items.join('\n\n')||'未提取到相关记录';
+      box(label,section);
+      lines.push('## '+label,section);
+    }
+    body().append(button('导出讨论纪要 · Markdown',()=>download(lines.join('\n\n'),'minutes-'+result.conversation+'.md','text/markdown'),'primary'));
+  }
+
+  async function resumeView(seq){
+    const task=round;
+    if(!['failed','interrupted'].includes(task.status)){
+      info('任务失败或中断后，可在这里启动续作。运行中会持续保留已收到的进度。');
+      return;
+    }
+    const record=await post('experiment',{},task.id);
+    if(seq!==version)return;
+    const agent=task.worker==='codex'?'Codex':'Antigravity';
+    const permission=task.mode==='read-only'?'只读':'工作区可写';
+    box(agent+' · '+permission,task.error||'本轮已中断');
+    box('最近进度',record.last||'没有保存到输出，请先核实当前文件。');
+    const checkpoint=record.notes.checkpoint||record.reports.at(-1)?.checkpoint;
+    if(checkpoint)box('已报告的检查点',checkpoint);
+    const changes=record.versions?.files?.map(f=>f.path)||[];
+    if(changes.length)box('已记录的文件变更',changes.join('\n'));
+    info('续作将使用模型额度。执行方会核对现有文件后再继续。无法恢复进程内存，训练进度取决于实验程序自己保存的检查点。未完成的外部操作请先人工确认。');
+    const mode=el('select');
+    mode.setAttribute('aria-label','续作方式');
+    mode.add(new Option(task.hasThread?'沿用原生会话':'在当前记录中新建执行会话','same'));
+    if(task.hasThread)mode.add(new Option('原生会话不可用 · 新建关联会话','fresh'));
+    body().append(mode);
+    const text=field('续作要求','先检查已完成的工作和可用检查点，避免重复执行，再继续剩余任务。',4000);
+    const messageId=crypto.randomUUID();
+    body().append(button('确认续作',async()=>{
+      const fresh=mode.value==='fresh';
+      if(!text.value.trim())throw Error('请填写续作要求');
+      if(!confirm('确认让 '+agent+' 按「'+permission+'」权限继续？将重新调用模型，不会自动验收。'))return;
+      const next=await Room.post('resume',{text:text.value.trim(),fresh,messageId},task.id);
+      if(seq===version){$('lab').close();selectTask(next.taskId);toast('已发起续作');}
+    },'primary'));
+  }
+  async function show(tab,id=round?.id){
     const seq=++version;
     note('');body().replaceChildren();
     for(const b of $('labNav').children)b.setAttribute('aria-pressed',String(b.dataset.view===tab));
     if(tab==='compare')return compare();
     if(tab==='storage')return storage(seq);
     try{
+      if(tab==='experiment')return await recordView(id,seq);
+      if(tab==='minutes')return await minuteView(seq);
+      if(tab==='resume')return await resumeView(seq);
       const config=await post('open');
       if(seq===version)({templates,schedule,memory})[tab](config);
     }catch(e){note(e.message);}
@@ -204,6 +306,7 @@ const Lab=(()=>{
   }
   document.addEventListener('DOMContentLoaded',()=>{
     $('labBtn').onclick=()=>open('compare');
+    $('resumeBtn').onclick=()=>open('resume');
     $('storageBtn').onclick=()=>open('storage');
     for(const b of $('labNav').children)b.onclick=()=>show(b.dataset.view);
   });

@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync,unlinkSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {runtime} from '../notebook.mjs';
 import {researchAction,scheduleDue} from '../research.mjs';
 import {manageSession,storageReport} from '../recycle.mjs';
 import {openStore,projectContext,propose,reserveTask,participate,guardDispatch} from '../store.mjs';
@@ -281,4 +282,55 @@ test('restoring one file retains unrelated reviews while invalidating other revi
   restoreVersion(db,state,row(),{index:0,side:'before',current:versions.files[0].after});
   assert.equal(approval('same'),null);
   assert.equal(approval('unrelated'),untouched);
+});
+
+test('experiment report separates observation, assistant claims and manual notes and scopes minutes',t=>{
+  const {db,row,id}=fixture(t);
+  const go=(op,opts)=>researchAction(db,row(),{op,...opts});
+  const add=(kind,text)=>db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,kind,text,Date.now());
+  add('reply:codex:codex','PRIVATE 分歧');
+  add('reply:all:codex','双方同意使用方案 B。下一步重跑。');
+  add('reply:all:antigravity','风险：缺少对照');
+  add('ask:all:1','请再核对');
+  add('confirmed','确认验收通过');
+  db.prepare("UPDATE tasks SET status='completed',result=? WHERE id=?").run('analysis\nBRIDGE_RUN: {"seed":0,"command":"python run.py","parameters":{"a":1},"extra":"discard"}\nBRIDGE_RUN: {invalid}',id);
+  const initial=go('experiment');
+  assert.equal(initial.host.node,process.version);
+  assert.deepEqual(initial.reports,[{command:'python run.py',seed:'0',parameters:'{"a":1}'}]);
+  const saved=go('annotate',{values:{seed:'2027',checkpoint:'epoch 8'}});
+  assert.throws(()=>go('annotate',{values:{seed:'2028'}}),/更新/);
+  const again=go('experiment');
+  assert.equal(again.reports[0].seed,'0');
+  assert.deepEqual(again.notes,saved);
+  const notes=go('minutes');
+  assert.equal(notes.decisions.length,1);
+  assert.equal(notes.issues.length,1);
+  assert.equal(notes.agreement.length,1);
+  assert.match(JSON.stringify(notes.next),/重跑/);
+  assert.doesNotMatch(JSON.stringify(notes),/PRIVATE/);
+});
+
+test('resume requires failed or interrupted work, no active discussion, and an unpaused room',t=>{
+  const {db,row,id}=fixture(t);
+  const attempt=()=>participate(db,id,{action:'resume',text:'continue'});
+  assert.throws(attempt,/最新/);
+  db.exec("UPDATE tasks SET status='failed'");
+  configure(db,row(),{field:'paused',value:true});
+  assert.throws(attempt,/暂停/);
+  configure(db,row(),{field:'paused',value:false});
+  queueConsult(db,row(),randomUUID(),'all','review');
+  assert.throws(attempt,/最新/);
+  db.exec("UPDATE consultations SET stage='done'");
+  assert.ok(attempt());
+});
+
+test('runtime records local commit and dependency digests, never contents or unrelated environment data',t=>{
+  const {project}=fixture(t);
+  mkdirSync(join(project,'.git'));
+  writeFileSync(join(project,'.git','HEAD'),'a'.repeat(40));
+  writeFileSync(join(project,'requirements.txt'),'example-pkg==44');
+  const host=runtime(project);
+  assert.equal(host.commit,'a'.repeat(40));
+  assert.match(host.manifests['requirements.txt'],/^[0-9a-f]{64}$/);
+  assert.doesNotMatch(JSON.stringify(host),/example-pkg/);
 });

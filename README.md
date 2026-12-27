@@ -55,6 +55,8 @@ The web monitor and native Windows desktop app share the same local service and 
   <img src="docs/images/v3.3/settings.png" width="48%" alt="Workflow settings and usage reminders">
 </p>
 
+**Experiment records and recovery (source build)** · Export per-round metadata as JSON and extractive shared discussion minutes as Markdown. Resume a failed or interrupted round after checking the saved progress. Recovering an actual training state requires a checkpoint saved by the experiment. [Details (Chinese)](docs/room.md#实验复现断点续作和讨论纪要)
+
 **Research tools (source build)** · Open 科研工具 to compare rounds, maintain project notes, reuse prompts or schedule read-only checks. Use `@互审` for two independent answers followed by two peer reviews. The local monitor must be running for scheduled checks. [Usage and limits (Chinese)](docs/room.md#科研工具与定时任务)
 
 **Session management (source build)** · Use the sidebar ⋯ menu to rename, pin, star, archive or move a conversation to Trash. Permanent deletion defaults to local bridge data only. Select individual linked native sessions to remove those as well. Project files stay in place.

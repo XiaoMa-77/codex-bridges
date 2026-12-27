@@ -17,7 +17,7 @@ import { deleted, cleanExpired, openStore, participate, reviewState, settleDeliv
 
 const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','research.js','research.css','../research.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','research.js','research.css','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -77,7 +77,7 @@ export function snapshot(db, roots, requested, search='') {
       reviewDueAt:r.supervised_at && r.finished ? r.finished+reviewDelay : null,
       reviewing:!!r.reviewer_pid && !r.proposal && !r.decision,
       proposal:JSON.parse(r.proposal||'null'),mode:r.mode, model:r.model, status:r.status, phase:r.phase, review:reviewState(r), reviewed:r.reviewed,
-      sourceTaskId:r.source_id, worker:r.worker||'codex', attachments:JSON.parse(r.attachments||'[]'), outputs:JSON.parse(r.outputs||'[]'),
+      resumedFrom:r.resumed_from,hasThread:!!r.thread_id,sourceTaskId:r.source_id, worker:r.worker||'codex', attachments:JSON.parse(r.attachments||'[]'), outputs:JSON.parse(r.outputs||'[]'),
       assignment:r.assignment || r.preview, summaryOnly:!r.assignment, criteria:r.criteria, parent:r.parent_id,
       messages:messages ? messages.all(r.id) : [], live:r.live, result:r.result, truncated:!!r.truncated,
       error:r.error, evidence:r.evidence, feedback:r.feedback, activity:JSON.parse(r.activity || '[]'),
@@ -169,6 +169,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
           if(['rename','trash','recover'].includes(input.action))
             return reply(200,JSON.stringify(manageSession(db,state,row,input)));
           if(deleted(db,row.conversation_id))return reply(404,'{}');
+          if(input.action==='resume'&&(!input.messageId||input.files))throw Error('请重新打开断点续作。');
           if(input.action==='research')return reply(200,JSON.stringify(researchAction(db,row,input)));
           if(input.action==='configure'){configure(db,row,input);return replyTask();}
           if(input.action==='version'){

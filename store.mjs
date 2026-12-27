@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { verifyFiles } from './shared.mjs';
+import {runtime} from './notebook.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 export function openStore(stateDir) {
@@ -22,6 +23,7 @@ export function openStore(stateDir) {
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
     for (const [name, type] of Object.entries({
+      runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
       workflow:"TEXT DEFAULT 'fast'", gate:'TEXT', tokens:'INTEGER', versions:'TEXT',
@@ -72,6 +74,9 @@ export function openStore(stateDir) {
       CREATE UNIQUE INDEX IF NOT EXISTS one_request ON tasks(project_key,request_id) WHERE request_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS tasks_by_conversation ON tasks(conversation_id, created);
     `);
+    if(!db.prepare('PRAGMA table_info(deliveries)').all().some(c=>c.name==='resume'))
+      db.exec('ALTER TABLE deliveries ADD COLUMN resume INTEGER NOT NULL DEFAULT 0');
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_resume ON tasks(resumed_from) WHERE resumed_from IS NOT NULL");
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -161,6 +166,12 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
       throw Error('来源会话已删除。');
     const pref=db.prepare('SELECT * FROM rooms WHERE id=?').get(job.conversation);
     if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
+    if(job.resumedFrom){
+      const prior=resumeCandidate(db,job.resumedFrom);
+      if(prior.project_key!==job.key||prior.worker!==job.worker||prior.mode==='read-only'&&job.mode!=='read-only'||
+        !db.prepare("SELECT 1 FROM messages m JOIN deliveries d ON d.message=m.rowid WHERE m.rowid=? AND task_id=? AND kind='inbox' AND d.resume>0").get(job.inboxId,prior.id))
+        throw Error('续作授权已变化，请刷新。');
+    }
     if (review) recordReview(db, review.id, review);
     const now = Date.now();
     db.prepare(`INSERT INTO tasks
@@ -172,7 +183,8 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
         job.requestId, job.requestHash, prompt, job.worker ?? 'codex', JSON.stringify(job.files??[]),job.sourceId??null,process.pid);
     const workflow=job.workflow||'fast';
     const gate=workflow==='strict'?'authorize':['plan','independent'].includes(workflow)?'plan':null;
-    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=? WHERE id=?').run(now,workflow,gate,job.id);
+    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=?,runtime=?,resumed_from=? WHERE id=?')
+      .run(now,workflow,gate,JSON.stringify(runtime(job.project)),job.resumedFrom??null,job.id);
     if(job.inboxId){
       prepareDelivery();
       settleDelivery(db,job.inboxId,job.id);
@@ -211,14 +223,26 @@ export function propose(db,id,kind,evidence){
   }catch(error){db.exec('ROLLBACK');throw error;}
 }
 
+function resumeCandidate(db,id){
+  const row=db.prepare(`SELECT * FROM tasks WHERE id=? AND status IN ('failed','interrupted')
+    AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)
+    AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.resumed_from=tasks.id)
+    AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.project_key=tasks.project_key AND t.status='running')
+    AND NOT EXISTS(SELECT 1 FROM consultations c WHERE c.task=tasks.id AND stage IN ('queued','working'))
+    AND NOT EXISTS(SELECT 1 FROM rooms r WHERE r.id=tasks.conversation_id AND r.paused=1)`).get(id);
+  if(!row||deleted(db,row.conversation_id))throw Error('只能续作最新中断或失败的任务，请确认项目空闲、未暂停且没有重复续作。');
+  return row;
+}
+
 // Only the authenticated local discussion page calls this. No MCP tool can confirm.
-export function participate(db,id,{action,text,proposalId,messageId=randomUUID()}){
+export function participate(db,id,{action,text,proposalId,messageId=randomUUID(),fresh=false}){
   db.exec('BEGIN IMMEDIATE');
   try {
-    if(action==='message'){
+    const resume=action==='resume'?(fresh===true?2:1):0;
+    if(action==='message'||resume){
       const prior=db.prepare('SELECT d.*,m.task_id,m.body,m.kind FROM deliveries d JOIN messages m ON m.rowid=d.message WHERE request=?').get(messageId);
       if(prior){
-        if(prior.task_id!==id || prior.body!==text?.trim())throw Error('消息编号冲突，请重新输入。');
+        if(prior.resume!==resume||prior.task_id!==id || prior.body!==text?.trim())throw Error('消息编号冲突，请重新输入。');
         if(prior.target){
           db.exec('COMMIT');
           return {taskId:prior.target};
@@ -226,7 +250,7 @@ export function participate(db,id,{action,text,proposalId,messageId=randomUUID()
         if(prior.kind==='undelivered')db.prepare('DELETE FROM deliveries WHERE message=?').run(prior.message);
       }
     }
-    const row=db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision='accept') AND status IN ('running','completed')
+    const row=resume?resumeCandidate(db,id):db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision='accept') AND status IN ('running','completed')
       AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`).get(id);
     if(!row || deleted(db,row.conversation_id))throw Error('当前轮已结束或已有新一轮，请刷新。');
     if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='inbox'").get(id))
@@ -241,13 +265,13 @@ export function participate(db,id,{action,text,proposalId,messageId=randomUUID()
       db.prepare("UPDATE tasks SET decision='accept',evidence=?,reviewed=? WHERE id=?").run(proposal.evidence,now,id);
       kind='confirmed';
       body='确认验收通过';
-    }else if(action==='message' && typeof text==='string' && text.trim() && text.length<=12000){
+    }else if((action==='message'||resume) && typeof text==='string' && text.trim() && text.length<=12000){
       kind='inbox';
       body=text.trim();
     }else throw Error('请填写 1 至 12000 字的消息。');
     const result=db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,kind,body,now);
-    if(kind==='inbox') db.prepare('INSERT INTO deliveries(message,request,owner_pid) VALUES (?,?,?)')
-      .run(result.lastInsertRowid,messageId,process.pid);
+    if(kind==='inbox') db.prepare('INSERT INTO deliveries(message,request,owner_pid,resume) VALUES (?,?,?,?)')
+      .run(result.lastInsertRowid,messageId,process.pid,resume);
     db.exec('COMMIT');
     return result.lastInsertRowid;
   }catch(error){db.exec('ROLLBACK');throw error;}

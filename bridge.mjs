@@ -14,6 +14,7 @@ import { folder, startArchive, addArchive, archiveOutputs } from './archive.mjs'
 import {capture,saveVersions} from './versions.mjs';
 import {material,workflows} from './forum.mjs';
 import { agyTurn } from './antigravity.mjs';
+import {resumeContext} from './notebook.mjs';
 import { share, history, outputs, workerRules } from './shared.mjs';
 
 const reverse=process.argv[2]==='--agy';
@@ -60,6 +61,7 @@ function publicTask(id) {
 function taskView(row, job, detail) {
   const thread = detail && db.prepare('SELECT thread_id FROM conversations WHERE id=?').get(row.conversation_id);
   return {
+    ...(row.resumed_from?{resumedFrom:row.resumed_from}:{}),
     ...(row.source_id?{sourceTaskId:row.source_id}:{}),worker:row.worker, supervisor:row.worker==="antigravity"?"codex":"antigravity",
     ...(detail?{archiveDir:existsSync(folder(stateDir,row.id))?folder(stateDir,row.id):undefined,attachments:JSON.parse(row.attachments||"[]"),outputs:JSON.parse(row.outputs||"[]")}:{ }),
     ...(row.worker!=="antigravity" && thread && idPattern.test(thread.thread_id) ? { codexUrl: 'codex://threads/' + thread.thread_id } : {}),
@@ -399,7 +401,7 @@ async function run(job, prompt, existing) {
   }
 }
 
-async function start(args, signal, readOnly, review, inboxId) {
+async function start(args, signal, readOnly, review, inboxId, resume) {
   const { prompt: instruction, projectDir, conversationId, waitSeconds = 25 } = args;
   let mode=args.mode??'read-only';
   checkText(instruction, 'prompt', 60000);
@@ -411,12 +413,13 @@ async function start(args, signal, readOnly, review, inboxId) {
   validateWait(waitSeconds);
   const conversation = conversationId === undefined ? randomUUID() : taskId(conversationId);
   const existing = conversationId === undefined ? undefined : db.prepare('SELECT * FROM conversations WHERE id = ?').get(conversation);
-  if (conversationId !== undefined && !existing) throw new Error('Unknown conversationId. Use the ID from a previously started turn.');
+  if (conversationId !== undefined && !existing && !resume) throw new Error('Unknown conversationId. Use the ID from a previously started turn.');
   const project = await checkProject(existing?.project ?? projectDir);
   const key = projectKey(project);
   const prior=existing&&db.prepare('SELECT workflow FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conversation);
   const pref=db.prepare('SELECT workflow FROM preferences WHERE project=?').get(key)?.workflow;
-  const workflow=[pref,args.workflow].includes('discuss')?'discuss':(pref&&pref!=='fast'?pref:args.workflow??pref??prior?.workflow) || 'fast';
+  let workflow=[pref,args.workflow].includes('discuss')?'discuss':(pref&&pref!=='fast'?pref:args.workflow??pref??prior?.workflow) || 'fast';
+  if(resume&&workflow!=='discuss'&&workflow!=='strict'&&['strict','independent','plan'].includes(resume.workflow))workflow=resume.workflow;
   if(!workflows.includes(workflow))throw Error('Unsupported workflow');
   if(workflow==='discuss')mode='read-only';
   if (existing && projectDir !== undefined && projectKey(await checkProject(projectDir)) !== key) {
@@ -425,7 +428,7 @@ async function start(args, signal, readOnly, review, inboxId) {
 
   if(existing && db.prepare('SELECT worker FROM tasks WHERE conversation_id=? LIMIT 1').get(conversation)?.worker!==worker)
     throw Error('Conversation belongs to the other worker. Read history with wait and start a new assignment.');
-  let transfer='', sourceId=null;
+  let transfer=resume?resumeContext(db,resume):'', sourceId=resume&&conversation!==resume.conversation_id?resume.id:null;
   if(args.sourceTaskId!==undefined){
     if(existing)throw Error('Use sourceTaskId only for a new conversation.');
     sourceId=taskId(args.sourceTaskId);
@@ -453,7 +456,7 @@ async function start(args, signal, readOnly, review, inboxId) {
   const id = randomUUID();
   const receipt=inboxId&&db.prepare('SELECT request,task_id FROM deliveries JOIN messages ON messages.rowid=deliveries.message WHERE message=?').get(inboxId);
   const upload=receipt?await material(db,stateDir,receipt.task_id,receipt.request):{extra:'',images:[]};
-  const job = { workflow,images:upload.images,inboxId, folder:folder(stateDir,id), sourceId, worker, files:shared.files, changes:new Set(), id, conversation, project, key, mode, owner, criteria, requestId, requestHash, activity: [], progress: new AbortController(), done: new AbortController() };
+  const job = { resumedFrom:resume?.id,workflow,images:upload.images,inboxId, folder:folder(stateDir,id), sourceId, worker, files:shared.files, changes:new Set(), id, conversation, project, key, mode, owner, criteria, requestId, requestHash, activity: [], progress: new AbortController(), done: new AbortController() };
   const archive=()=>startArchive(job,args,transfer);
   // Text-only follow-ups must not lose an existing approval if the archive cannot be written.
   reserveTask(db, job, instruction+shared.display, review, archive);
@@ -571,8 +574,15 @@ async function call(name, args, signal, readOnly) {
   if (name === 'codex_steer') {
     if(db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused)throw Error('协作已暂停');
     if(args.inboxId!==undefined){
-      const message=db.prepare("SELECT body,request FROM messages JOIN deliveries ON message=messages.rowid WHERE task_id=? AND messages.rowid=? AND kind='inbox'").get(id,args.inboxId);
+      const message=db.prepare("SELECT body,request,resume FROM messages JOIN deliveries ON message=messages.rowid WHERE task_id=? AND messages.rowid=? AND kind='inbox'").get(id,args.inboxId);
       if(!message)throw Error('No pending user message.');
+      if(message.resume){
+        if(!['failed','interrupted'].includes(row.status))throw Error('Task has no interruption to resume.');
+        return start({projectDir:row.project,conversationId:message.resume===2?undefined:row.conversation_id,
+          prompt:'从已保存的断点续作。先核实原任务、已有文件和最近进度，只执行剩余工作。若实验需要重启进程，请先检查可用的模型或程序检查点，避免重复写入。\n'+message.body,
+          mode:row.mode,workflow:row.workflow,criteria:row.criteria??undefined,requestId:'resume-'+message.request,waitSeconds:0},
+          signal,readOnly,undefined,args.inboxId,row);
+      }
       const refs=await material(db,stateDir,id,message.request);
       const prompt='User joined the discussion. Respond to their message within the same scope and permissions:\n'+message.body;
       const waiting=queued.get(id);

@@ -24,3 +24,11 @@
  #labNav button {min-height:36px}
  .msgTools button {padding:6px 2px}
 }
+
+#lab details summary {cursor:pointer;color:var(--accent);font-weight:600}
+#lab details textarea {min-height:62px;background:var(--panel)}
+#lab details .labField {margin:12px 0}
+#labStatus:not(:empty) {position:sticky;bottom:0;background:var(--panel);padding:8px 0}
+#resumeBtn {color:var(--accent);margin-top:12px}
+#labNav {grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+@media(max-width:540px){#labNav {grid-template-columns:repeat(3,minmax(0,1fr))}}

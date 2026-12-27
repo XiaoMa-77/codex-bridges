@@ -475,5 +475,5 @@ const Room=(()=>{
     $('pdf').onclick=()=>{$('printLog').textContent=transcript();$('controls').close();window.print();};
     window.addEventListener('beforeprint',()=>{if(current())$('printLog').textContent=transcript();});
   });
-  return {post,manage,binCount,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
+  return {post,download,manage,binCount,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
 })();
