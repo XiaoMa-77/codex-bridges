@@ -86,7 +86,7 @@ export function discovery(method, params, tools) {
   const versions = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
   return {
     protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions.at(-1),
-    capabilities: { tools: {} }, serverInfo: { name: 'antigravity-codex', version: '3.3.0' },
+    capabilities: { tools: {} }, serverInfo: { name: 'antigravity-codex', version: '3.4.0' },
     instructions: tools[0].name==='agy_send' ? 'Only when the user explicitly selects codex_bridges in Codex, supervise Antigravity via agy_send, agy_wait and agy_review. Use agy_steer for queued corrections, agy_recent for recovery. Include authorized attachments and context. Submit ready after verification and ask the user to confirm in the bridge panel. Wait with discussion=true, track latestTaskId and read older userMessages via userBefore=nextUserBefore. Never approve on behalf of a user or delegate recursively.' : instructions,
   };
 }

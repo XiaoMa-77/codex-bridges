@@ -13,9 +13,11 @@
 
 ![Codex, Antigravity and a human reviewing a validation run, with the experiment record and the chat composer visible](docs/images/research/workspace.png)
 
-*Current main branch with synthetic data. The interface is in Chinese. [See the narrow layout](docs/images/research/compact.png).*
+*v3.4.0 with synthetic data. The interface is in Chinese. [See the narrow layout](docs/images/research/compact.png).*
 
-**Want the research tools shown here?** [Download main as a ZIP](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip) and follow the [installation steps](#quick-start). The v3.3.0 release predates these tools.
+**[Download v3.4.0 for Windows](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/codex-bridges-v3.4.0.zip)** · [SHA-256](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/SHA256SUMS.txt) · [Install or upgrade](#quick-start)
+
+This release includes experiment records, interrupted task recovery, shared discussion minutes and the updated chat layout.
 
 ## Why Codex Bridges?
 
@@ -57,7 +59,7 @@ The web monitor and native Windows desktop app share the same local service and 
   <img src="docs/images/v3.3/settings.png" width="48%" alt="Workflow settings and usage reminders">
 </p>
 
-## Research tools on main
+## Research tools
 
 Open **科研工具** beside the project title. In the example above, you ask for the seed and command before accepting a result. Click **实验记录** in the reply to open that particular round.
 
@@ -82,11 +84,11 @@ Open **科研工具** beside the project title. In the example above, you ask fo
 
 **Requirements:** Windows with a writable non-system NTFS fixed drive; PowerShell 7; Node.js 24+; signed-in Codex CLI and Antigravity; a supported signed-in agy.exe for bidirectional delegation. The desktop app also requires .NET Framework 4.8 and Microsoft Edge WebView2 Runtime.
 
-1. Choose [main ZIP](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip) for the features pictured above or the [latest release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) for a tagged build. Extract the entire ZIP onto a non-system drive.
+1. Download the versioned ZIP from the [latest release](https://github.com/XiaoMa-77/codex-bridges/releases/latest). Extract the entire archive into a new folder on a non-system drive.
 2. Run `Install-Full.cmd` and select the project folders you authorize. It installs the bridge, web monitor and native desktop app.
 3. Reopen your AI clients. Open the **Codex Bridges** desktop shortcut, or run `Open-Monitor.cmd` for the browser.
 
-No npm install required. For a web-only install, run Install.cmd. See the [full setup guide](docs/setup.md).
+For upgrades, wait for active tasks to finish, run the installer from the extracted folder and select all project folders that should remain authorized. No npm install required. For a web-only install, run `Install.cmd`. See the [full setup guide](docs/setup.md).
 
 ### Try a read-only task
 
@@ -108,7 +110,7 @@ Start with a project you explicitly authorized. To test connectivity without spe
 
 Copy this into your own AI coding assistant:
 
-> Help me install and verify Codex Bridges on my Windows PC from the main branch of https://github.com/XiaoMa-77/codex-bridges. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
+> Help me install and verify Codex Bridges on my Windows PC from https://github.com/XiaoMa-77/codex-bridges/releases/latest. Check prerequisites, use a writable non-system NTFS drive, install with Install-Full.cmd, and use only the project directories I explicitly authorize. Preserve my existing Codex and Antigravity accounts and configuration. Register both MCP integrations if supported, verify codex_recent and agy_recent without dispatching tasks, and confirm the web monitor and desktop shortcut both open the same local task workspace. Ask me before authentication or any additional project authorization.
 
 ## How it works
 

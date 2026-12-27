@@ -19,9 +19,11 @@
 
 ![三方交流、实验记录入口、任务进度和底部验收框](docs/images/research/workspace.png)
 
-*当前 main 分支的监看页，使用模拟数据。[查看窄屏布局](docs/images/research/compact.png)。*
+*v3.4.0 监看页，使用模拟数据。[查看窄屏布局](docs/images/research/compact.png)。*
 
-**要使用图中的科研工具，请[下载 main 源码包](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip)。** v3.3.0 正式版尚未包含这些功能。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。[查看安装条件](docs/setup.md)
+**[下载 Windows 正式版 v3.4.0](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/codex-bridges-v3.4.0.zip)** · [SHA-256 校验文件](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.4.0/SHA256SUMS.txt) · [安装条件](docs/setup.md)
+
+本版已包含实验复现、断点续作、讨论纪要和新版聊天界面。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。
 
 | 发起端 | 在新会话里输入 | 执行端 |
 | --- | --- | --- |
@@ -49,7 +51,7 @@
 
 [实验记录、续作和纪要指南](docs/room.md#实验复现断点续作和讨论纪要) · [引用、只读分支与定时任务](docs/room.md#科研工具与定时任务)
 
-**会话管理（源码版）** · 左侧会话「⋯」可重命名、置顶、收藏、归档或删除。删除后可以在回收站恢复。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
+**会话管理** · 左侧会话「⋯」可重命名、置顶、收藏、归档或删除。删除后可以在回收站恢复。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
 
 桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
 
@@ -83,7 +85,7 @@
 
 首次使用推荐完整安装。Windows 机器需提前装好 PowerShell 7、Node.js 24+、Codex CLI、Antigravity（双向委派还需 agy.exe），在自己的账号中登录两边软件；桌面 App 需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。至少有一个可写的非系统 NTFS 固定盘。
 
-1. 下载 [main 源码包](https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip) 或[正式版 ZIP](https://github.com/XiaoMa-77/codex-bridges/releases/latest)，完整解压到非系统盘。使用科研工具请选择 main。
+1. 下载[最新正式版 ZIP](https://github.com/XiaoMa-77/codex-bridges/releases/latest)，完整解压到非系统盘的新目录。升级时请先等现有任务完成，安装向导中重新选择所有需要保留授权的项目目录。
 2. 在解压后的仓库根目录运行：
 
     .\Install-Full.cmd
