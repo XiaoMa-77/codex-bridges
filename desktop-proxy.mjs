@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import { createConnection } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -13,7 +14,51 @@ if (process.platform !== 'win32' || !roots.length || ![bridge, codex, state, ...
   throw new Error('Usage on Windows: node desktop-proxy.mjs <bridge.mjs> <codex.exe> <state directory> <allowed root> [...]');
 }
 
-async function openExecutor() {
+// Running tasks belong to the daemon that started them, even when a long-lived
+// MCP proxy from an earlier installed release selected a legacy fingerprint.
+const fingerprints = [
+  ['models.mjs','notebook.mjs','versions.mjs','forum.mjs','archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs','store.mjs','protocol.mjs'],
+  ['notebook.mjs','versions.mjs','forum.mjs','archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs','store.mjs','protocol.mjs'],
+  ['versions.mjs','forum.mjs','archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs','store.mjs','protocol.mjs'],
+];
+function isRunningTask(taskId) {
+  if(typeof taskId!=='string'||!/^[a-f0-9-]{36}$/i.test(taskId))return false;
+  let db;
+  try{
+    db=new DatabaseSync(join(state,'tasks.sqlite'),{readOnly:true});
+    return db.prepare("SELECT status FROM tasks WHERE id=?").get(taskId)?.status==='running';
+  }catch(error){
+    // Missing state is normal before first use; other database errors must not
+    // silently route a potentially running task to a fresh executor.
+    if(error.code==='ERR_SQLITE_ERROR' && /unable to open database file/i.test(error.message))return false;
+    throw error;
+  }finally{db?.close();}
+}
+function ownsTask(socket,taskId){
+  return new Promise((resolve,reject)=>{
+    const lines=createInterface({input:socket,crlfDelay:Infinity});
+    const id='owner-'+randomUUID();
+    let finished=false;
+    const timer=setTimeout(()=>finish(new Error('Executor ownership check timed out.')),3000);
+    const close=()=>finish(new Error('Executor disconnected during ownership check.'));
+    const finish=(error,value)=>{
+      if(finished)return;
+      finished=true;clearTimeout(timer);socket.pause();socket.off('close',close);socket.off('error',close);lines.close();
+      if(error)reject(error);else resolve(value);
+    };
+    socket.once('close',close);socket.once('error',close);
+    lines.once('line',line=>{
+      try{
+        const reply=JSON.parse(line);
+        const task=reply.id===id&&!reply.result?.isError?JSON.parse(reply.result?.content?.[0]?.text||'null'):null;
+        finish(null,task?.taskId===taskId&&task.status==='running'&&Boolean(task.canInterrupt||task.canSteer));
+      }catch(error){finish(error);}
+    });
+    socket.write(JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name:reverse?'agy_wait':'codex_wait',arguments:{taskId,waitSeconds:0,watch:false}}})+'\n');
+    socket.resume();
+  });
+}
+async function openExecutor(taskId) {
   await mkdir(state, { recursive: true });
   const keyPath = join(state, 'desktop-connection.key');
   let key;
@@ -31,17 +76,18 @@ async function openExecutor() {
 
   const configuration = await Promise.all([codex, state, ...roots].map(path => realpath(path)));
   // Never attach an upgraded client to an older executor that lacks its tools.
-  const hash = createHash('sha256').update(JSON.stringify([key, reverse, ...configuration.map(path => path.toLowerCase())]));
-  for (const file of [bridge, ...['models.mjs','notebook.mjs','versions.mjs','forum.mjs','archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs', 'store.mjs', 'protocol.mjs'].map(name => join(dirname(bridge), name))]) {
-    hash.update(await readFile(file));
+  const pipeNames=[];
+  for(const files of fingerprints){
+    const hash=createHash('sha256').update(JSON.stringify([key,reverse,...configuration.map(path=>path.toLowerCase())]));
+    for(const file of [bridge,...files.map(name=>join(dirname(bridge),name))])hash.update(await readFile(file));
+    pipeNames.push(String.raw`\\.\pipe\codex-bridges-${hash.digest('hex').slice(0,32)}`);
   }
-  const fingerprint = hash.digest('hex').slice(0, 32);
-  const pipe = String.raw`\\.\pipe\codex-bridges-${fingerprint}`;
+  const pipe=pipeNames[0];
   const role = process.env.CODEX_BRIDGES_CLIENT === 'desktop' ? 'desktop' : 'mcp';
 
-  function connect() {
+  function connect(target=pipe) {
     return new Promise((resolve, reject) => {
-      const socket = createConnection(pipe);
+      const socket = createConnection(target);
       socket.on('error', reject);
       socket.once('close', () => reject(new Error('Local bridge rejected the connection.')));
       socket.setTimeout(2000, () => socket.destroy(new Error('Local bridge handshake timed out.')));
@@ -59,6 +105,20 @@ async function openExecutor() {
     });
   }
 
+  // Authenticate only derived compatible addresses; never enumerate or send the
+  // installation key to unrelated named pipes. Probing is read-only, and the
+  // actual message is sent exactly once to the owner.
+  if(taskId&&isRunningTask(taskId)){
+    for(const target of new Set(pipeNames)){
+      let candidate;
+      try{
+        candidate=await connect(target);
+        if(await ownsTask(candidate,taskId))return candidate;
+      }catch{/* Try only the next known, authenticated address. */}
+      candidate?.destroy();
+    }
+    if(isRunningTask(taskId))throw new Error('The running task executor could not be located. Check its progress before retrying; no guidance was sent.');
+  }
   let socket;
   try { socket = await connect(); } catch {
     const diagnostics = await open(join(state, 'executor-startup.log'), 'a');
@@ -87,12 +147,13 @@ const pending = new Map();
 let executor;
 const reply = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 
-function attach(socket) {
+function attach(socket,dedicated=false) {
   const lines = createInterface({ input: socket, crlfDelay: Infinity });
   lines.on('line', line => {
     const response = JSON.parse(line);
     pending.delete(response.id);
     reply(response);
+    if(dedicated)socket.end();
   });
   socket.once('close', () => {
     if (executor === socket) executor = undefined;
@@ -116,9 +177,9 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   }
   const { id, method, params } = request;
   if (id === undefined) {
-    if (method === 'notifications/cancelled' && executor && !executor.destroyed) {
-      pending.delete(params?.requestId);
-      executor.write(line + '\n');
+    if(method==='notifications/cancelled'){
+      const owner=pending.get(params?.requestId);
+      if(owner&&!owner.destroyed){pending.delete(params.requestId);owner.write(line+'\n');}
     }
     continue;
   }
@@ -129,9 +190,16 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     continue;
   }
   try {
-    if (!executor || executor.destroyed) executor = attach(await openExecutor());
-    pending.set(id, executor);
-    executor.write(line + '\n');
+    const target=params?.arguments?.taskId;
+    const activeControl=/^(codex|agy)_(steer|interrupt)$/.test(params?.name||'')&&isRunningTask(target);
+    let connection;
+    if(activeControl)connection=attach(await openExecutor(target),true);
+    else{
+      if(!executor||executor.destroyed)executor=attach(await openExecutor());
+      connection=executor;
+    }
+    pending.set(id,connection);
+    connection.write(line+'\n');
   } catch (error) {
     pending.delete(id);
     reply({id, error:{code:-32001, message:error.message}});
