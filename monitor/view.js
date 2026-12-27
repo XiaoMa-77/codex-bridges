@@ -48,30 +48,10 @@ function theme(light){
   pressed($('theme'),light);
   $('theme').title=(light?'切换至深色':'切换至浅色')+' (T)';
   $('theme').setAttribute('aria-label',light?'深色模式':'浅色模式');
-  $('theme').querySelector('span').textContent=light?'切换到深色':'切换到浅色';
+
   requestAnimationFrame(()=>requestAnimationFrame(()=>html.classList.remove('theme-switching')));
 }
 theme(readSetting('localStorage','bridges.theme')==='porcelain');
-const moreMenu=$('moreMenu'),moreBtn=$('moreBtn');
-moreMenu.addEventListener('toggle',()=>{
-  const open=moreMenu.matches(':popover-open');
-  moreBtn.setAttribute('aria-expanded',String(open));
-  if(open)[...moreMenu.querySelectorAll('button:not([disabled]),a[href]')].find(el=>el.getClientRects().length)?.focus();
-});
-moreMenu.addEventListener('click',event=>{
-  if(event.target.closest('button,a')&&!event.target.closest('#copyPath'))moreMenu.hidePopover();
-});
-moreMenu.addEventListener('keydown',event=>{
-  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-  const items=[...moreMenu.querySelectorAll('button,a[href]')].filter(el=>el.getClientRects().length&&!el.disabled);
-  if(!items.length)return;
-  event.preventDefault();
-  const i=items.indexOf(document.activeElement);
-  items[event.key==='Home'?0:event.key==='End'?items.length-1:(i+(event.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
-});
-const spaciousInspector=matchMedia('(min-height:1000px) and (min-width:761px)');
-function inspectorDensity(){document.querySelector('.roundMore').open=spaciousInspector.matches;}
-spaciousInspector.addEventListener('change',inspectorDensity);inspectorDensity();
 const inspectorToggle=$('inspectorToggle');
 const inspectorTabs=Array.from(document.querySelectorAll('.inspectorTabs [data-inspect]'));
 const inspectorPanels={overview:$('inspectorOverview'),criteria:$('criteria'),events:$('inspectorTimeline')};
@@ -81,8 +61,8 @@ function inspectView(view,focus=false){
     btn.setAttribute('aria-selected',String(selected));btn.tabIndex=selected?0:-1;
     if(selected&&focus)btn.focus();
   }
-  for(const [name,panel] of Object.entries(inspectorPanels))panel.hidden=name!==view;
-  $('inspectorScroll').scrollTop=0;
+  const panel=inspectorPanels[view];
+  if(panel){panel.hidden=false;panel.scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});}
   $('inspectorAction').firstChild.textContent=view==='criteria'?'查看执行记录':view==='events'?'返回本轮概览':'查看验收依据';
   $('inspectorAction').dataset.target=view==='criteria'?'events':view==='events'?'overview':'criteria';
   if(view==='events')timeline(true);
@@ -101,11 +81,6 @@ $('composerModel').onclick=()=>$('modelBtn').click();
 inspectorToggle.onclick=()=>{
   const collapsed=document.body.classList.toggle('inspector-collapsed');
   inspectorToggle.setAttribute('aria-expanded',String(!collapsed));
-};
-$('timelineShortcut').onclick=()=>{
-  if(document.body.classList.contains('inspector-collapsed'))inspectorToggle.click();
-  inspectView('events');
-  if(matchMedia('(max-width:760px)').matches)$('inspector').scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});
 };
 $('theme').onclick=()=>{
   const light=document.documentElement.dataset.theme!=='porcelain';
@@ -710,30 +685,16 @@ function metaFields(container,labels){
   });
 }
 function roleFields(container){
-  const values=[];
-  for(const [role,label] of [['commander','指挥方'],['executor','执行方']]){
-    const row=el('div','roleFact'),model=el('span','factModel'),effort=el('span','factEffort'),value=el('dd');
-    row.dataset.role=role;
-    model.setAttribute('aria-label',label+'模型');effort.setAttribute('aria-label',label+'思考强度');
-    const head=el('dt','roleFactHead'),caption=el('span','factRole',label),provider=el('span','factProvider');head.append(caption,provider,effort);value.append(model);row.append(head,value);container.append(row);
-    values.push(model,effort);
-  }
-  return values;
+  container.classList.add('roleFacts');
+  return metaFields(container,['指挥方模型','指挥方思考强度','执行方模型','执行方思考强度']);
 }
 const nextMeta=roleFields($('nextSettings').querySelector('dl'));
 const metaNodes=[...roleFields($('roundMeta')),...metaFields($('roundExtra'),['文件权限','会话轮次','派单时间','结束时间'])];
 const agentName=agent=>agent==='codex'?'Codex':'Antigravity';
 const commander=agent=>agent==='codex'?'antigravity':'codex';
 function selectedModel(agent,choice,missing='CLI 默认'){return agentName(agent)+' · '+(choice?.model||missing);}
-function setFact(node,value){
-  if(!node.classList.contains('factModel')){setText(node,value);return;}
-  const [provider,...parts]=String(value).split(' · ');
-  setText(node.closest('.roleFact').querySelector('.factProvider'),provider);
-  if(parts[0]===provider)parts.shift();
-  const model=parts[0]||'未记录',source=parts.slice(1).join(' · ');
-  setText(node,model);node.title=value;
-  node.dataset.source=source;node.setAttribute('aria-label',value);
-}
+function setFact(node,value){setText(node,value);node.title=String(value);}
+
 const hints={awaiting_user:'只有你能确认验收。补充意见后将继续讨论。',pending:'执行方已交付，等待指挥方核验。',blocked:'验收遇到阻碍，请查看反馈。',untracked:'早期任务没有验收记录。',incomplete:'本轮未完成，请检查执行事件和错误。'};
 function showDetails(round){
   const badge=$('badge');
@@ -967,9 +928,7 @@ function draw(){
   $('empty').hidden=!!round;
   $('workspace').hidden=!round;
   $('heading').hidden=!round;
-  $('workspaceLabel').hidden=!!round;
-  $('moreProject').hidden=$('moreSession').hidden=$('labBtn').hidden=!round;
-  if(!round&&moreMenu.matches(':popover-open'))moreMenu.hidePopover();
+  $('workspaceLabel').hidden=false;
   showList();
   ModelPicker.draw(round);
   if(!round){viewKey='';feed.replaceChildren();editing=undefined;input.value='';return;}
@@ -1151,7 +1110,7 @@ let effectsEnabled=readSetting('localStorage','bridges.effects')!=='off';
 function setEffects(on){
   effectsEnabled=on;
   pressed($('effects'),on);
-  setText($('effects'),'界面动效：'+(on?'开启':'关闭'));
+  $('effects').title='界面动效：'+(on?'开启':'关闭');
   document.body.classList.toggle('effects-off',!on);
 }
 setEffects(effectsEnabled);

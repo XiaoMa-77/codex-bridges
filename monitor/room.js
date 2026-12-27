@@ -285,7 +285,7 @@ const Room=(()=>{
     $('batchControls').hidden=!batch;
     $('list').classList.toggle('selecting',batch);
     $('batchToggle').setAttribute('aria-pressed',String(batch));
-    setText($('batchToggle'),batch?'退出':'批量');
+    setText($('batchToggle'),batch?'退出批量':'批量管理');
     setText($('batchCount'),batchIds.size+' 项');
     $('batchAll').checked=eligible.length>0&&eligible.every(id=>batchIds.has(id));
     $('batchAll').indeterminate=batchIds.size>0&&!$('batchAll').checked;
