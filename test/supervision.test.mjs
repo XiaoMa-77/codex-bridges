@@ -193,3 +193,22 @@ for(const change of ['notes','discussion']){
     assert.equal(row().decision,null);
   });
 }
+
+
+test('swapped executor is reviewed by selected commander with its selected model',async t=>{
+  const {db,job,row,run}=fixture(t);
+  db.prepare("UPDATE tasks SET transport='codex',worker='antigravity' WHERE id=?").run(job.id);
+  db.prepare("INSERT INTO rooms(id,models) VALUES(?,?)").run(job.conversation,JSON.stringify({
+    codex:{model:'codex-test',effort:'high'},antigravity:{model:'agy-test',effort:'low'}
+  }));
+  let called=0;
+  await run(async ({assistant,choice,mode})=>{
+    called++;
+    assert.equal(assistant,'codex');assert.equal(mode,'read-only');
+    assert.deepEqual(choice,{model:'codex-test',effort:'high'});
+    return JSON.stringify({decision:'ready',evidence:'checked independently'});
+  });
+  assert.equal(called,1);
+  assert.equal(row().decision,null);
+  assert.equal(JSON.parse(row().proposal).kind,'ready');
+});

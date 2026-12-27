@@ -36,6 +36,7 @@ export class AppServer extends EventEmitter {
     this.mcpNames = Object.keys(config.mcp_servers??{});
     this.provider = config.model_provider ?? 'openai';
     this.model = config.model;
+    this.effort = config.model_reasoning_effort;
     if (!this.model) {
       const { data } = await this.request('model/list', { limit: 50 });
       this.model = (data.find(model => model.isDefault) ?? data[0])?.model;

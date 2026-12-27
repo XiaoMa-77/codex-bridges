@@ -1,5 +1,7 @@
 import {annotate,experiment,minutes} from './notebook.mjs';
 import {randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {join} from 'node:path';
 import {checkText} from './protocol.mjs';
 import {queueConsult} from './forum.mjs';
 import {deleted} from './store.mjs';
@@ -60,6 +62,8 @@ function branch(db,row,point){
   const title='分支 · '+(topic(row.preview,row.project)||'独立讨论');
   db.prepare("INSERT INTO tasks(id,conversation_id,project,project_key,worker,mode,workflow,status,decision,owner,created,updated,finished,source_id,assignment,preview) VALUES(?,?,?,?,?,'read-only','discuss','completed','branch','monitor',?,?,?,?,?,?)")
     .run(id,id,row.project,row.project_key,row.worker,at,at,at,row.id,assignment,title);
+  if(existsSync(join(import.meta.dirname,'monitor-config.json'))||db.prepare('SELECT models FROM rooms WHERE id=?').get(row.conversation_id)?.models)
+    db.prepare("INSERT INTO rooms(id,models) VALUES(?,'pending')").run(id);
   return {taskId:id};
 }
 
@@ -123,7 +127,7 @@ export function scheduleDue(db,allowed,now=Date.now()){
     const row=db.prepare('SELECT * FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(job.conversation);
     if(!row||!allowed(row.project)||(row.reviewer_pid&&!row.proposal&&!row.decision)||row.gate)return;
     const prefs=db.prepare('SELECT * FROM rooms WHERE id=?').get(job.conversation);
-    if(prefs?.paused||prefs?.archived)return;
+    if(prefs?.paused||prefs?.archived||prefs?.models==='pending')return;
     const usage=db.prepare('SELECT SUM(tokens) tokens,COUNT(*) turns FROM tasks WHERE conversation_id=?').get(job.conversation);
     if(prefs?.budget&&usage.tokens>=prefs.budget||prefs?.rounds&&usage.turns>=prefs.rounds)return;
     if(db.prepare("SELECT 1 FROM tasks WHERE project_key=? AND status='running'").get(row.project_key)||

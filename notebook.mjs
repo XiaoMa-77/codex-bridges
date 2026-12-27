@@ -78,7 +78,7 @@ export function experiment(db,row){
   return {
     task:row.id,conversation:row.conversation_id,resumedFrom:row.resumed_from,
     status:row.status,created:row.created,started:row.started,finished:row.finished,
-    worker:row.worker,model:row.model,mode:row.mode,workflow:row.workflow,criteria:row.criteria,
+    worker:row.worker,model:row.model,effort:row.effort,modelSource:row.model_source,mode:row.mode,workflow:row.workflow,criteria:row.criteria,
     host:JSON.parse(row.runtime||'null'),inputs:files(row.attachments),shared:uploads.flatMap(u=>files(u.files)),
     outputs:files(row.outputs),versions,events:JSON.parse(row.activity||'[]'),
     reports:[...new Set([...progress.map(m=>m.body),row.result||''])].flatMap(reports),

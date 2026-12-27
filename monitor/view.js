@@ -17,7 +17,7 @@ const project = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 const labels = {branch:'讨论分支',working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
   failed:'执行失败',interrupted:'已中断',queued:'排队中',starting:'启动中'};
 const needsInput=r=>r.review==='awaiting_user' && (r.needsInput || r.proposal?.kind==='blocked');
-const status = r => r.reviewing?'复核中':needsInput(r)?'需要意见':labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
+const status = r => r.choosing?'待选模型':r.reviewing?'复核中':needsInput(r)?'需要意见':labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
 const style = r => ['failed','interrupted'].includes(r.status)||r.review==='blocked'?'bad':
   r.review==='accept'?'ok':r.review==='working'?'working':['pending','awaiting_user'].includes(r.review)?'pending':'';
 
@@ -399,7 +399,8 @@ function chatRows(rounds){
     }
     for(const show of later)show();
     if(round.evidence && !round.proposal && round.evidence!=='用户提出了新的讨论意见。')add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
-    if(round.status==='running' && !round.live && !round.messages.length)rows.push({key:round.id+':waiting',text:'正在等待 '+worker+' 返回进度…'});
+    if(round.choosing)rows.push({key:round.id+':choose',text:'等待你选择两位助手的模型、思考强度和角色。关闭窗口不会自动开始。'});
+    else if(round.status==='running' && !round.live && !round.messages.length)rows.push({key:round.id+':waiting',text:'正在等待 '+worker+' 返回进度…'});
     if(round.review==='pending')rows.push({key:round.id+':pending',text:round.reviewing?lead+' 正在独立会话中只读复核。':worker+' 已返回结果，等待 '+lead+' 复核，你可以继续提意见。'});
   }
   return rows;
@@ -644,7 +645,7 @@ const stepNodes=Array.from({length:4},()=>{
   $('steps').append(node);
   return node;
 });
-const metaNodes=['执行模型','文件权限','会话轮次','派单时间','结束时间'].map(label=>{
+const metaNodes=['执行模型','思考强度','文件权限','会话轮次','派单时间','结束时间'].map(label=>{
   const value=el('dd');
   $('metadata').querySelector('dl').append(el('dt','',label),value);
   return value;
@@ -659,7 +660,7 @@ function showDetails(round){
   const steps=[['已派发任务',round.created],[round.started?worker+' 已启动':'启动 '+worker,round.started],
     [round.status==='completed'?'已返回结果':round.status==='running'?'执行任务':'执行结束',round.finished],
     [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):needsInput(round)?'等待补充意见':round.review==='awaiting_user'?'等待你的确认':'独立复核',round.reviewed]];
-  const active=round.status==='running'?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
+  const active=round.choosing?-1:round.status==='running'?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
   steps.forEach(([label,at],index)=>{
     const node=stepNodes[index];
     const failed=index===2 && ['failed','interrupted'].includes(round.status) || index===3 && round.review==='blocked';
@@ -672,12 +673,12 @@ function showDetails(round){
   const legacy=round.review==='pending' && !round.reviewDueAt && round.finished;
   $('requestReview').hidden=!legacy;
   $('resumeBtn').hidden=!['failed','interrupted'].includes(round.status);
-  const hint=round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
+  const hint=round.choosing?'请点击顶部「选择模型」，确认后继续。':round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
     ? (round.reviewing?'正在自动只读复核，完成后仍需你确认。':round.reviewDueAt<=Date.now()?'等待后台只读复核。':'若指挥方未跟进，预计 '+clock(round.reviewDueAt)+' 自动只读复核一次。')
     : needsInput(round)?'复核遇到阻碍，请查看反馈并补充意见。':hints[round.review];
   $('hint').hidden=!hint;
   setText($('hint'),hint||'');
-  [round.model||'等待启动',round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
+  [modelDescription(round),round.effort||'未报告',round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
     round.created?fullTime(round.created).split('.')[0]:'—',
     round.finished?fullTime(round.finished).split('.')[0]:(round.status==='running'?'进行中':'—')].forEach((value,index)=>setText(metaNodes[index],value));
   criteria(round);
@@ -757,7 +758,7 @@ function showComposer(round){
   }
   Room.composer(round);
   const ready=round.review==='awaiting_user' && round.proposal?.kind==='ready';
-  $('composer').hidden=!['branch','working','pending','awaiting_user','accept'].includes(round.review);
+  $('composer').hidden=round.choosing||!['branch','working','pending','awaiting_user','accept'].includes(round.review);
   const confirm=isApproval(round,input.value.trim());
   if(ready && seenReview===undefined)seenReview=round.proposal.id;
   const stale=ready && !canApprove(round);
@@ -863,6 +864,7 @@ function draw(){
   $('empty').hidden=!!round;
   $('workspace').hidden=!round;
   showList();
+  ModelPicker.draw(round);
   if(!round){viewKey='';feed.replaceChildren();editing=undefined;input.value='';return;}
   const task=data.tasks.find(task=>task.id===data.selected);
   setText($('title'),task.title||project(task.project));

@@ -9,6 +9,10 @@ export async function agyTurn(executable,job,prompt,onInit,onText,onAction){
   const settings={permissions:{deny},toolPermission:'request-review'};
   const args=['--print-timeout','0','--sandbox','--mode',job.mode==='read-only'?'plan':'accept-edits',
     '--settings',JSON.stringify(settings),'--input-format','stream-json','--output-format','stream-json'];
+  if(job.choice){
+    args.push('--model',job.choice.model);
+    if(job.choice.effort&&!job.choice.embedded)args.push('--effort',job.choice.effort);
+  }
   if(job.threadId)args.push('--conversation',job.threadId);
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^CODEX_|^OPENAI_/i.test(k)));
   const child=spawn(executable,args,{cwd:job.project,env,windowsHide:true});
@@ -31,7 +35,8 @@ export async function agyTurn(executable,job,prompt,onInit,onText,onAction){
       if(event.event==='init'){
         const id=event.conversation_id;
         if(!idPattern.test(id)||job.threadId && job.threadId!==id)throw Error('Antigravity session mismatch.');
-        onInit(id);
+        const field=v=>typeof v==='string'&&v.length<=150?v:null;
+        onInit(id,{model:field(event.model)||field(event.model_id),effort:field(event.effort)||field(event.reasoning_effort)});
         init=true;
       }
       const step=event.step_update;

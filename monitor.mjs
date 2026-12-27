@@ -1,3 +1,4 @@
+import {modelCatalog,readModels,confirmModels,validatePair} from './models.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 import { statSync, createReadStream, readFileSync, existsSync, realpathSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -17,7 +18,7 @@ import { deleted, cleanExpired, openStore, participate, reviewState, settleDeliv
 
 const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','view.js','room.css','room.js','research.js','research.css','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','models.js','view.js','room.css','room.js','research.js','research.css','../models.mjs','../app-server.mjs','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -56,7 +57,8 @@ export function snapshot(db, roots, requested, search='') {
     if(match&&!hits.has(row.conversation_id))hits.set(row.conversation_id,!!(info?.title?.toLowerCase().includes(search)||match.get(row.conversation_id,search,search)));
     titles.set(row.conversation_id,info?.title||topic(row.preview,row.project));
     const room=getRoom.get(row.conversation_id);
-    tasks.push({id:row.id,attention:attention({...row,...lastConsult.get(row.id),paused:room?.paused}),room,gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
+    const choosing=room?.models==='pending'&&(row.status==='running'||row.decision==='branch');
+    tasks.push({id:row.id,choosing,attention:choosing?'选择模型':attention({...row,...lastConsult.get(row.id),paused:room?.paused}),room,gate:row.gate,worker:row.worker,match:hits.get(row.conversation_id), conversation:row.conversation_id, project:row.project, preview:row.preview?.split(' 已提供附件 • ')[0],
       status:row.status, review:reviewState(row), needsInput:JSON.parse(row.proposal||'null')?.kind==='blocked',
       reviewing:!!row.reviewer_pid && !row.proposal && !row.decision, created:row.created ?? row.updated});
   }
@@ -68,7 +70,7 @@ export function snapshot(db, roots, requested, search='') {
   const messages = hasLog && db.prepare('SELECT m.rowid AS seq,at,kind,body,d.request FROM messages m LEFT JOIN deliveries d ON d.message=m.rowid WHERE task_id=? ORDER BY m.rowid');
   const rounds = db.prepare('SELECT t.*,c.thread_id FROM tasks t LEFT JOIN conversations c ON c.id=t.conversation_id WHERE t.conversation_id=? ORDER BY t.rowid')
     .all(selected.conversation).filter(r=>r.project===selected.project).map(r=>({
-      gate:r.gate,workflow:r.workflow,tokens:r.tokens,versions:JSON.parse(r.versions||'null'),
+      choosing:selected.choosing&&r.id===selected.id,effort:r.effort,modelSource:r.model_source,gate:r.gate,workflow:r.workflow,tokens:r.tokens,versions:JSON.parse(r.versions||'null'),
       preference:db.prepare('SELECT workflow FROM preferences WHERE project=?').get(r.project_key)?.workflow,
       consults:db.prepare('SELECT id,stage,activity,recipient,created FROM consultations WHERE task=? ORDER BY rowid').all(r.id),
       uploads:Object.fromEntries(db.prepare('SELECT id,files FROM uploads WHERE task=?').all(r.id).map(u=>[u.id,JSON.parse(u.files)])),
@@ -83,12 +85,12 @@ export function snapshot(db, roots, requested, search='') {
       error:r.error, evidence:r.evidence, feedback:r.feedback, activity:JSON.parse(r.activity || '[]'),
       thread:r.worker!=='antigravity' && idPattern.test(r.thread_id) ? r.thread_id : null,
     }));
-  return { tasks, rounds, selected:selected.id,...hidden };
+  return { tasks, rounds, models:readModels(db,selected.conversation),selected:selected.id,...hidden };
 }
 
 // Forward only an authenticated, persisted user message. No arbitrary tool or executable from HTTP.
 async function forwardDiscussion({state,roots,codex},row,inboxId) {
-  const reverse=row.worker==='antigravity';
+  const reverse=(row.transport||row.worker)==='antigravity';
   const worker=reverse?readFileSync(join(import.meta.dirname,'reverse.flag'),'utf8').trim():codex;
   const child=spawn(process.execPath,[join(import.meta.dirname,'desktop-proxy.mjs'),...(reverse?['--agy']:[]),
     join(import.meta.dirname,'bridge.mjs'),worker,state,...roots],{windowsHide:true,stdio:['pipe','pipe','ignore']});
@@ -111,8 +113,9 @@ async function forwardDiscussion({state,roots,codex},row,inboxId) {
   try { return await result; } finally {child.stdin.end();}
 }
 
-export async function serveMonitor(config, {deliver=forwardDiscussion,review=runReviewer,supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
+export async function serveMonitor(config, {deliver=forwardDiscussion,review=runReviewer,catalog=modelCatalog(),supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
+    ['/models.js',['models.js','text/javascript']],
     ['/research.js',['research.js','text/javascript']],['/research.css',['research.css','text/css']],
     ['/room.css',['room.css','text/css']],['/room.js',['room.js','text/javascript']],
     ['/', ['index.html','text/html']], ['/style.css', ['style.css','text/css']],
@@ -169,6 +172,20 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
           if(['rename','trash','recover'].includes(input.action))
             return reply(200,JSON.stringify(manageSession(db,state,row,input)));
           if(deleted(db,row.conversation_id))return reply(404,'{}');
+          if(input.action==='models'){
+            if(readModels(db,row.conversation_id)!=='pending')throw Error('当前会话无需选择模型。');
+            if(input.agent)return reply(200,JSON.stringify(await catalog(settings,input.agent)));
+            const chosen=input.worker;
+            if(chosen!==undefined&&(!['codex','antigravity'].includes(chosen)||chosen==='antigravity'&&!settings.agy||chosen==='codex'&&!settings.codex))throw Error('所选执行方 CLI 未配置。');
+            const lists={};
+            await Promise.all(['codex','antigravity'].map(async agent=>{
+              if(input.pair?.[agent]!=null)lists[agent]=await catalog(settings,agent);
+            }));
+            confirmModels(db,row,validatePair(lists,input.pair),chosen);
+            return replyTask();
+          }
+          if(['message','resume','requestReview'].includes(input.action)&&readModels(db,row.conversation_id)==='pending'&&row.status!=='interrupted'&&row.status!=='failed')
+            throw Error('请先选择本会话的模型和思考强度。');
           if(input.action==='resume'&&(!input.messageId||input.files))throw Error('请重新打开断点续作。');
           if(input.action==='research')return reply(200,JSON.stringify(researchAction(db,row,input)));
           if(input.action==='configure'){configure(db,row,input);return replyTask();}

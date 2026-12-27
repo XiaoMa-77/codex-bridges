@@ -1,3 +1,4 @@
+import {readModels} from './models.mjs';
 import {randomUUID} from 'node:crypto';
 import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,sep} from 'node:path';
@@ -10,13 +11,14 @@ import {checkText} from './protocol.mjs';
 export const reviewDelay=120000;
 
 // A separate, read-only CLI session never writes to the original supervisor's chat.
-async function codexReview(executable,project,prompt,images=[],usage=()=>{}){
+async function codexReview(executable,project,prompt,images=[],usage=()=>{},choice){
   const server=new AppServer(executable,project);
   try{
     await server.initialize();
+    const model=choice?.model||server.model;
     const config=Object.fromEntries(server.mcpNames.map(name=>['mcp_servers.'+name+'.enabled',false]));
     const {thread}=await server.request('thread/start',{cwd:project,ephemeral:true,config,
-      sandbox:'read-only',approvalPolicy:'never',model:server.model,modelProvider:server.provider});
+      sandbox:'read-only',approvalPolicy:'never',model,modelProvider:server.provider});
     return await new Promise((resolve,reject)=>{
       let answer='';
       server.once('disconnect',reject);
@@ -29,17 +31,17 @@ async function codexReview(executable,project,prompt,images=[],usage=()=>{}){
           else reject(Error('Review did not finish.'));
         }
       });
-      server.request('turn/start',{threadId:thread.id,cwd:project,approvalPolicy:'never',sandboxPolicy:{type:'readOnly'},
+      server.request('turn/start',{threadId:thread.id,cwd:project,model,...(choice?.effort?{effort:choice.effort}:{}),approvalPolicy:'never',sandboxPolicy:{type:'readOnly'},
         input:[{type:'text',text:prompt,text_elements:[]},...images.map(path=>({type:'localImage',path}))]}).catch(reject);
     });
   }finally{server.stop();}
 }
 
-export function runReviewer({assistant,project,prompt,mode,settings,images,usage,onSession}){
-  if(assistant==='codex')return codexReview(settings.codex,project,prompt,images,usage);
+export function runReviewer({assistant,project,prompt,mode,settings,images,usage,onSession,choice}){
+  if(assistant==='codex')return codexReview(settings.codex,project,prompt,images,usage,choice);
   if(!settings.agy)throw Error('Missing Antigravity CLI.');
   const ignore=()=>{};
-  return agyTurn(settings.agy,{project,mode},prompt,onSession||ignore,ignore,ignore);
+  return agyTurn(settings.agy,{project,mode,choice},prompt,onSession||ignore,ignore,ignore);
 }
 
 function reviewPrompt(db,row){
@@ -64,7 +66,7 @@ const pending=`status='completed' AND decision IS NULL AND proposal IS NULL AND 
   AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`;
 const eligible=pending+` AND gate IS NULL
   AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)
-  AND NOT EXISTS(SELECT 1 FROM rooms WHERE id=tasks.conversation_id AND paused=1)
+  AND NOT EXISTS(SELECT 1 FROM rooms WHERE id=tasks.conversation_id AND (paused=1 OR models='pending'))
   AND NOT EXISTS(SELECT 1 FROM consultations WHERE task=tasks.id AND stage IN ('queued','working'))
   AND NOT EXISTS(SELECT 1 FROM messages WHERE task_id=tasks.id AND kind='inbox')
   AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.project_key=tasks.project_key AND t.status='running')`;
@@ -91,7 +93,7 @@ export async function reviewDue(db,settings,review=runReviewer,now=Date.now()){
       try{
         let tokens;
         const usage=n=>{if(Number.isSafeInteger(n)&&n>0)tokens=n;};
-        ({kind,evidence}=await evaluateReview(db,row,{assistant,settings,project,mode:'read-only',usage,
+        ({kind,evidence}=await evaluateReview(db,row,{assistant,choice:readModels(db,row.conversation_id)?.[assistant],settings,project,mode:'read-only',usage,
           onSession:id=>recordNative(db,row.conversation_id,assistant,id,'review')},review));
         if(tokens)db.prepare('UPDATE tasks SET tokens=coalesce(tokens,0)+? WHERE id=?').run(tokens,row.id);
       }catch{

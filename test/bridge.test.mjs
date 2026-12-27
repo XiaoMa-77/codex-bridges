@@ -1,12 +1,13 @@
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { openStore, participate } from '../store.mjs';
+import {confirmModels,readModels,validatePair,agyCatalog,codexCatalog} from '../models.mjs';
 import { snapshot } from '../monitor.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { readFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -31,6 +32,10 @@ function fixture() {
       return;
     }
     if (method !== 'turn/start') return;
+    if(params.input[0].text.includes('choice probe')){
+      require('node:assert/strict').equal(params.model,'fixture-alt');
+      require('node:assert/strict').equal(params.effort,'high');
+    }
     const done = params.input[0].text.includes('Supervisor feedback:');
     const event = (name, data) => send({method:name,params:{threadId:params.threadId,...data}});
     event('item/started',{item:{id:'cmd',type:'commandExecution',status:'inProgress'}});
@@ -47,21 +52,29 @@ function fixture() {
   });
 }
 
-function client(t, proxy = false, accelerateLongTimers = false, reverse = false) {
+function client(t, proxy = false, accelerateLongTimers = false, reverse = false, installed = false) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
   const state = join(root,'state');
   writeFileSync(join(root, 'app-server'), '(' + fixture.toString() + ')();');
   const args = [resolve(import.meta.dirname,'../bridge.mjs'),process.execPath,state,root];
-  if(reverse){
+  if(installed){
+    const src=resolve(import.meta.dirname,'..');
+    for(const f of readdirSync(src))if(f.endsWith('.mjs'))copyFileSync(join(src,f),join(root,f));
+    writeFileSync(join(root,'monitor-config.json'),JSON.stringify({configPath:join(root,'mcp.json')}));
+    writeFileSync(join(root,'mcp.json'),JSON.stringify({mcpServers:{codex_bridge:{args:['node','bridge',process.execPath,state,root]}}}));
+    writeFileSync(join(root,'reverse.flag'),process.execPath);
+    args[0]=join(root,'bridge.mjs');
+  }
+  if(reverse||installed){
     // Substitute only the external agy binary. Run the actual NDJSON and SQLite code.
     const hook=join(root,'mock.cjs');
     writeFileSync(join(root,'fake.cjs'),'('+fakeAntigravity.toString()+')();');
     writeFileSync(hook,`
       const cp=require('node:child_process'), spawn=cp.spawn;
-      cp.spawn=(exe,args,options)=>spawn(exe,['fake.cjs',...args],options);
+      cp.spawn=(exe,args,options)=>spawn(exe,args.includes('--input-format')?['fake.cjs',...args]:args,options);
       require('node:module').syncBuiltinESMExports();
     `);
-    args.splice(1,0,'--agy');
+    if(reverse)args.splice(1,0,'--agy');
     args.unshift('--require',hook);
   }
   if (proxy) args.unshift(resolve(import.meta.dirname,'../desktop-proxy.mjs'));
@@ -161,6 +174,10 @@ function fakeAntigravity(){
   const id='00000000-0000-4000-8000-000000000001';
   const send=o=>console.log(JSON.stringify(o));
   const input=JSON.parse(fs.readFileSync(0,'utf8')).message.content;
+  if(input.includes('choice probe')){
+    assert.equal(args[args.indexOf('--model')+1],'neon-xhigh');
+    assert.equal(args[args.indexOf('--effort')+1],'xhigh');
+  }
   const resumed=args.includes('--conversation');
   if(resumed)assert.equal(args[args.indexOf('--conversation')+1],id);
   send({event:'init',conversation_id:id});
@@ -330,5 +347,78 @@ test('Antigravity continues interrupted work with the original scope and latest 
     assert.equal(final.mode,'read-only');
     assert.equal(final.conversationId,first.conversationId);
     assert.match(final.result,/continued .*analyse measurements.*epoch-7/s);
+  }finally{db.close();}
+});
+
+const catalog={
+  codex:codexCatalog([{model:'fixture-alt',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]),
+  antigravity:agyCatalog('neon-low\tNeon (Low)\nneon-xhigh\tNeon (XHigh)','--model --effort')
+};
+const choice={codex:{model:'fixture-alt',effort:'high'},antigravity:{model:'neon',effort:'xhigh'}};
+test('only allow model and effort combinations advertised by each CLI',()=>{
+  assert.equal(validatePair(catalog,choice).antigravity.model,'neon-xhigh');
+  assert.throws(()=>validatePair(catalog,{...choice,antigravity:{model:'neon',effort:'max'}}));
+  assert.throws(()=>validatePair(catalog,{...choice,codex:{model:'--config',effort:'high'}}));
+  assert.throws(()=>validatePair(catalog,{codex:null}));
+  assert.deepEqual(validatePair(catalog,{codex:null,antigravity:null}),{codex:null,antigravity:null});
+});
+
+for(const reverse of [false,true])test('installed bridge waits for a model pair on every new '+(reverse?'Antigravity':'Codex')+' session',{timeout:20000},async t=>{
+  const {root,state,call}=client(t,false,false,reverse,true);
+  const prefix=reverse?'agy_':'codex_';
+  const send=()=>call(prefix+'send',{projectDir:root,prompt:'choice probe',criteria:'ok',waitSeconds:0});
+  const first=await send();
+  assert.equal(first.phase,'choosing');
+  assert.equal(first.requiresModelSelection,true);
+  const db=openStore(state);
+  try{
+    const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(first.taskId);
+    await new Promise(resolve=>setTimeout(resolve,1000));
+    assert.equal(db.prepare('SELECT launching FROM tasks WHERE id=?').get(first.taskId).launching,null);
+    const pair=validatePair(catalog,choice);
+    confirmModels(db,row,pair);
+    assert.throws(()=>confirmModels(db,row,pair));
+    assert.deepEqual(readModels(db,first.conversationId),pair);
+    const wait=id=>call(prefix+'wait',{taskId:id,watch:false,waitSeconds:6});
+    const result=await wait(first.taskId);
+    assert.equal(result.status,'completed',result.error);
+    assert.equal(result.model,reverse?'neon-xhigh':'fixture-alt');
+    assert.equal(result.effort,reverse?'xhigh':'high');
+    const retry=await call(prefix+'review',{taskId:first.taskId,decision:'revise',feedback:'choice probe',evidence:'check again',waitSeconds:0});
+    assert.equal(retry.conversationId,first.conversationId);
+    assert.equal((await wait(retry.taskId)).model,result.model);
+    const second=await send();
+    assert.equal(second.phase,'choosing');
+    assert.notEqual(second.conversationId,first.conversationId);
+    await call(prefix+'interrupt',{taskId:second.taskId});
+  }finally{db.close();}
+});
+
+
+for(const reverse of [false,true])test('user can swap execution role before dispatch and preserve same native conversation '+reverse,{timeout:20000},async t=>{
+  const {root,state,call}=client(t,false,false,reverse,true);
+  const prefix=reverse?'agy_':'codex_',worker=reverse?'codex':'antigravity';
+  const task=await call(prefix+'send',{projectDir:root,prompt:'choice probe',criteria:'ok',waitSeconds:0});
+  const db=openStore(state);
+  try{
+    const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(task.taskId);
+    assert.equal(task.requiresModelSelection,true);
+    assert.equal(row().launching,null);
+    confirmModels(db,row(),validatePair(catalog,choice),worker);
+    assert.equal(row().worker,worker);
+    assert.equal(row().transport,reverse?'antigravity':'codex');
+    const wait=id=>call(prefix+'wait',{taskId:id,watch:false,waitSeconds:6});
+    const result=await wait(task.taskId);
+    assert.equal(result.status,'completed',result.error);
+    assert.equal(result.worker,worker);
+    assert.equal(result.supervisor,reverse?'antigravity':'codex');
+    assert.equal(result.model,worker==='codex'?'fixture-alt':'neon-xhigh');
+    const next=await call(prefix+'review',{taskId:task.taskId,decision:'revise',feedback:'choice probe',evidence:'check again',waitSeconds:0});
+    assert.equal(next.conversationId,task.conversationId);
+    const final=await wait(next.taskId);
+    assert.equal(final.status,'completed',final.error);
+    assert.equal(final.worker,worker);
+    assert.equal(final.model,result.model);
+    assert.equal(db.prepare('SELECT transport FROM tasks WHERE id=?').get(next.taskId).transport,row().transport);
   }finally{db.close();}
 });

@@ -23,7 +23,7 @@ export function openStore(stateDir) {
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
     for (const [name, type] of Object.entries({
-      runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
+      transport:'TEXT',effort:'TEXT',model_source:'TEXT',runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
       workflow:"TEXT DEFAULT 'fast'", gate:'TEXT', tokens:'INTEGER', versions:'TEXT',
@@ -74,6 +74,8 @@ export function openStore(stateDir) {
       CREATE UNIQUE INDEX IF NOT EXISTS one_request ON tasks(project_key,request_id) WHERE request_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS tasks_by_conversation ON tasks(conversation_id, created);
     `);
+    if(!db.prepare('PRAGMA table_info(rooms)').all().some(c=>c.name==='models'))
+      db.exec('ALTER TABLE rooms ADD COLUMN models TEXT');
     if(!db.prepare('PRAGMA table_info(deliveries)').all().some(c=>c.name==='resume'))
       db.exec('ALTER TABLE deliveries ADD COLUMN resume INTEGER NOT NULL DEFAULT 0');
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_resume ON tasks(resumed_from) WHERE resumed_from IS NOT NULL");
@@ -181,10 +183,11 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
       .run(job.id, job.conversation, job.project, job.key, job.mode, job.owner, now,
         prompt.trim().replace(/\s+/g, ' ').slice(0, 160), now, job.criteria, review?.id ?? null,
         job.requestId, job.requestHash, prompt, job.worker ?? 'codex', JSON.stringify(job.files??[]),job.sourceId??null,process.pid);
+    if(job.chooseModels)db.prepare("INSERT INTO rooms(id,models) VALUES(?,'pending') ON CONFLICT(id) DO UPDATE SET models='pending' WHERE rooms.models IS NULL").run(job.conversation);
     const workflow=job.workflow||'fast';
     const gate=workflow==='strict'?'authorize':['plan','independent'].includes(workflow)?'plan':null;
-    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=?,runtime=?,resumed_from=? WHERE id=?')
-      .run(now,workflow,gate,JSON.stringify(runtime(job.project)),job.resumedFrom??null,job.id);
+    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=?,runtime=?,resumed_from=?,transport=? WHERE id=?')
+      .run(now,workflow,gate,JSON.stringify(runtime(job.project)),job.resumedFrom??null,job.transport??job.worker??'codex',job.id);
     if(job.inboxId){
       prepareDelivery();
       settleDelivery(db,job.inboxId,job.id);

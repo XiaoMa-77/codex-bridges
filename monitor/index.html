@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/research.css">
   <script src="/room.js" defer></script>
   <script src="/research.js" defer></script>
+  <script src="/models.js" defer></script>
   <script src="/view.js" defer></script>
 </head>
 <body class="still">
@@ -62,6 +63,7 @@
       <button id="menu" class="icon" aria-label="切换会话列表" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
       <svg viewBox="0 0 24 24" class="signal" aria-hidden="true"><use href="#pulse-icon"/></svg><b>协作监看</b>
       <span id="sync" role="status">正在连接</span><time id="time"></time>
+      <button class="roomAction" id="modelBtn" hidden title="会话模型与思考强度"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z"/></svg><span>会话模型</span></button>
       <button id="theme" class="icon" aria-label="深色模式" aria-pressed="true" aria-keyshortcuts="T"><svg viewBox="0 0 24 24" class="sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg viewBox="0 0 24 24" class="moon" aria-hidden="true"><path d="M21 14A9.3 9.3 0 0 1 10 3a9.3 9.3 0 1 0 11 11Z"/></svg></button>
       <button id="effects" class="icon" aria-label="动态特效" title="切换动态特效" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/><path d="M20 3v4m-2-2h4"/></svg></button>
       <button id="pause" aria-pressed="false" aria-keyshortcuts="P" title="暂停或恢复刷新 (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="m6 4 13 8-13 8Z"/></svg><span>暂停刷新</span></button>
@@ -119,6 +121,15 @@
       </div>
     </section>
   </main>
+  <dialog id="modelDialog" class="roomDialog" aria-labelledby="modelTitle">
+    <div class="dialogTitle"><h2 id="modelTitle">选择会话模型</h2><button data-close aria-label="关闭模型选择">×</button></div>
+    <p id="modelProject"></p>
+    <label id="modelRoleLabel" for="modelWorker">协作分工<select id="modelWorker"><option value="codex">Antigravity 指挥 · Codex 执行（默认）</option><option value="antigravity">Codex 指挥 · Antigravity 执行</option></select></label>
+    <div id="modelCards"></div>
+    <p id="modelScope">仅影响本会话中由桥接启动的执行、讨论与复核。原生聊天窗口继续使用各自的设置。</p>
+    <p id="modelStatus" role="status"></p>
+    <div class="buttons"><button id="modelLater">稍后选择</button><button id="modelStart" disabled>确认并继续</button></div>
+  </dialog>
   <dialog id="lab" aria-labelledby="labTitle" class="roomDialog">
     <div class="dialogTitle"><span class="labMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg></span><div><h2 id="labTitle">科研工具</h2><p id="labPath"></p></div><button data-close aria-label="关闭科研工具">×</button></div>
     <nav id="labNav" class="buttons" aria-label="科研工具">

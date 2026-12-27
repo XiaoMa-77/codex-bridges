@@ -127,6 +127,7 @@ const Room=(()=>{
     const now=Date.now();
     const age=at=>at?Math.max(0,Math.floor((now-at)/1000)):null;
     function statusFor(who){
+      if(r.choosing)return [who==='me'?'待选模型':'尚未启动'];
       const call=r.consults?.find(c=>c.stage==='working'&&c.activity?.split(',').includes(who));
       if(!connected)return [paused?'已暂停刷新':'连接中断'];
       if(call)return ['只读讨论',call.created];
@@ -152,6 +153,10 @@ const Room=(()=>{
         if(i===2)item.firstChild.append($('humanPortrait').content.cloneNode(true));
         $('members').append(item);
       }
+      if(who!=='me'){
+        item.firstChild.className='avatar '+(who===r.worker?'worker':'lead')+' '+names[who];
+        setText(item.children[1],names[who]+' · '+(who===r.worker?'执行':'指挥'));
+      }
       setText(item.lastChild,text);item.title=text;
     }
   }
@@ -166,7 +171,7 @@ const Room=(()=>{
     setText(meter,[prefs.paused?'派单已暂停':modes[r.workflow]||'快速执行',usage,...warnings].join(' · '));
     meter.title=meter.textContent;meter.classList.toggle('warning',!!warnings.length);
     setText($('stats'),[usage,...warnings].join(' · '));
-    $('gate').hidden=!r.gate;
+    $('gate').hidden=r.choosing||!r.gate;
     $('gate').disabled=busy(r)||!!prefs.paused||['planning','plan','released'].includes(r.gate);
     setText($('gate'),gates[r.gate]||'');
     setText($('versionsBtn'),'文件版本 · '+data.rounds.reduce((n,t)=>n+(t.versions?.files?.length||0),0));

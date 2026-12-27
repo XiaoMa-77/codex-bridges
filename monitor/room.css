@@ -139,3 +139,56 @@
 #nativeOptions code {font-family:var(--mono);font-size:11px}
 #nativeChoices {max-height:24dvh;overflow:auto}
 #nativeOptions label:has(:checked:enabled) {color:var(--failure)}
+
+/* Per-conversation model selection */
+#modelBtn {margin-left:auto;gap:7px;font-size:12px;height:33px;color:var(--accent)}
+#modelBtn svg {width:16px;height:16px}
+#modelBtn.pending,#modelStart {background:var(--accent);color:var(--on-accent);border-color:transparent}
+#modelBtn:not([hidden])+#theme {margin-left:0}
+#modelDialog {width:min(700px,94vw);max-height:94dvh}
+#modelDialog .dialogTitle {margin-bottom:4px}
+#modelProject {overflow-wrap:anywhere;margin:0 0 18px}
+#modelCards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.modelCard {min-width:0;overflow-wrap:anywhere;border-radius:15px;background:var(--well);padding:16px;border:1px solid var(--edge)}
+.modelCard>div {display:flex;align-items:center;gap:9px;color:var(--ink)}
+.modelCard .avatar {width:34px;height:34px;border-radius:10px;flex:none}
+.modelCard span {margin-left:auto;font-size:11px;border-radius:7px;background:var(--panel);padding:4px 8px;color:var(--muted)}
+.modelCard label,.modelCard small {display:block;margin-top:14px;color:var(--muted);font-size:12px}
+.modelCard select {margin-top:6px;background:var(--panel);font-size:13px;text-overflow:ellipsis}
+.modelCard small {font-size:12px;line-height:1.55}
+.modelCard small button {padding:2px 8px;margin-left:4px;color:var(--accent)}
+.modelCard p {color:var(--ink);font-weight:600}
+#modelDialog .buttons {justify-content:flex-end}
+#modelDialog .buttons button {min-height:38px;padding-inline:18px}
+#modelStart:disabled {background:var(--raised);color:var(--muted);cursor:default}
+#modelScope {margin:16px 0 0}
+#modelStatus {color:var(--accent);margin-top:4px}
+@media(max-width:760px){
+  #modelBtn {width:32px;padding:0}
+  #modelBtn span {display:none}
+  header #time {display:none}
+}
+@media(max-width:570px){
+  #modelCards {grid-template-columns:minmax(0,1fr);gap:9px}
+  .modelCard {padding:12px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
+  .modelCard :is(div,small,p) {grid-column:1/-1}
+  .modelCard :is(label,small,p) {margin:0}
+  .modelCard select {padding:8px 4px}
+  .modelCard .avatar {width:28px;height:28px}
+  #modelProject {margin-bottom:10px}
+  #modelDialog p {font-size:12px}
+}
+@media(max-width:420px){
+  header:has(#modelBtn:not([hidden]))>b {display:none}
+  #modelBtn {width:auto;padding:0 8px}
+  #modelBtn span {display:inline}
+  #modelBtn svg {display:none}
+}
+@media(max-width:359px){
+  header:has(#modelBtn:not([hidden])) #pause span {display:none}
+  header:has(#modelBtn:not([hidden])) #pause svg:not(.play) {display:inline}
+  header:has(#modelBtn:not([hidden])) #pause[aria-pressed=true] .bars {display:none}
+  header:has(#modelBtn:not([hidden])) #pause[aria-pressed=true] .play {display:inline}
+}
+
+#modelRoleLabel{display:flex;flex-direction:column;gap:7px;margin:14px 0;font-size:12px;font-weight:600}#modelWorker{width:100%;min-width:0;padding:9px;border:1px solid var(--edge);border-radius:9px;background:var(--panel);color:inherit;font:inherit}

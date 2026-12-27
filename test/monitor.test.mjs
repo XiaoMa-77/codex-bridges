@@ -176,3 +176,32 @@ test('only the user can schedule one review of a legacy pending task',async t=>{
   assert.equal(await schedule(token),409);
   assert.equal(db.prepare('SELECT decision FROM tasks').get().decision,null);
 });
+
+test('model confirmation is authenticated, rejects invalid roles, and atomically swaps executor',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'role-picker-')),db=openStore(state);
+  const id='00000000-0000-4000-8000-000000000777';
+  const job={id,project:state,key:state,conversation:id,mode:'read-only',worker:'codex',transport:'codex',owner:'test',criteria:null,requestId:null,requestHash:null,chooseModels:true};
+  reserveTask(db,job,'role picker');
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[state],codex:'codex-fixture',agy:'agy-fixture'}),{
+    catalog:async(_,agent)=>({options:[{id:agent+'-fixture',name:agent,efforts:['high'],preferred:'high'}]})
+  });
+  t.after(async()=>{const closed=once(server,'close');server.close();await closed;db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});});
+  const auth={Authorization:'Bearer '+token,Origin:origin,'Content-Type':'application/json'};
+  const post=(payload,headers=auth)=>fetch(origin+'/discussion',{method:'POST',headers,body:JSON.stringify({taskId:id,action:'models',...payload})});
+  const pair={codex:{model:'codex-fixture',effort:'high'},antigravity:{model:'antigravity-fixture',effort:'high'}};
+  const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+  assert.equal((await post({worker:'antigravity',pair},{})).status,401);
+  assert.equal((await post({worker:'unknown',pair})).status,409);
+  assert.equal((await post({worker:'antigravity',pair:{...pair,codex:{model:'bad',effort:'high'}}})).status,409);
+  assert.equal(row().worker,'codex');
+  assert.equal((await post({worker:'antigravity',pair})).status,200);
+  assert.equal(row().worker,'antigravity');
+  assert.equal(row().transport,'codex');
+  assert.equal((await post({worker:'codex',pair})).status,409);
+  assert.equal(row().worker,'antigravity');
+  const response=await fetch(origin+'/api?task='+id,{headers:auth});
+  const snapshot=await response.json();
+  assert.equal(snapshot.rounds[0].worker,'antigravity');
+  assert.equal(snapshot.rounds[0].choosing,false);
+  assert.equal(snapshot.models.antigravity.model,'antigravity-fixture');
+});
