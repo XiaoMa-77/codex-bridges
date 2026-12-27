@@ -53,9 +53,14 @@ main,#workspace,article,aside {min-height:0;min-width:0;display:flex;flex-direct
 .bar,.eventHead,.interval,.snippetBar {justify-content:space-between}
 .bar {flex:none}
 #feed,#activity,#list,.details {overflow:auto;overscroll-behavior:contain;min-height:0;overflow-anchor:none}
-#empty {margin:auto;padding:30px;text-align:center;color:var(--muted);line-height:2}
-#empty h2 {color:var(--ink);margin:20px 0 10px}
-#empty code {color:var(--lead)}
+#empty {margin:auto;width:min(100%,680px);padding:32px 24px;text-align:center;color:var(--muted);line-height:1.7}
+#empty h2 {color:var(--ink);font-size:26px;font-weight:650;line-height:1.35;margin:22px 0 12px}
+#empty p {max-width:540px;margin:0 auto;font-size:16px;line-height:1.8;color:var(--text);text-wrap:pretty}
+#empty .emptyCommands {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:480px;margin:24px auto 18px;text-align:left}
+#empty .emptyCommands span {display:flex;flex-direction:column;gap:6px;min-width:0;padding:13px 16px;border:1px solid var(--edge);border-radius:10px;background:var(--well);font-size:13px;color:var(--muted);font-weight:600}
+#empty code {color:var(--ink);font-size:14px;font-weight:600;overflow-wrap:anywhere;line-height:1.5}
+#empty small {display:block;font-size:13px;line-height:1.6}
+@media(max-width:550px){#empty {padding:24px 20px}#empty h2{font-size:24px}#empty .emptyCommands{grid-template-columns:1fr;max-width:300px}#empty p{font-size:15px}}
 .duo {display:flex;justify-content:center;align-items:center;gap:12px}
 .duo .avatar {width:50px;height:50px;box-shadow:0 0 36px color-mix(in srgb,var(--worker) 17%,transparent)}
 #menu,#shade,.eventPanel {display:none}
