@@ -227,3 +227,52 @@ test('role switch can be saved on a legacy or active conversation, rejects stale
   assert.equal((await post({worker:'codex',expectedWorker:'antigravity'})).status,200);
   assert.equal(db.prepare("SELECT next_worker FROM rooms WHERE id=?").get(id).next_worker,'codex');
 });
+
+
+test('model settings on legacy and ongoing sessions persist both assistants without rewriting the current round',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'model-update-')),db=openStore(state);
+  const id='00000000-0000-4000-8000-000000000779';
+  reserveTask(db,{id,project:state,key:state,conversation:id,mode:'read-only',worker:'codex',owner:'test',criteria:null,requestId:null,requestHash:null},'legacy running');
+  db.prepare("UPDATE tasks SET launching=1,model='actual-old',effort='medium' WHERE id=?").run(id);
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[state],codex:'mock-codex',agy:'mock-agy'}),{
+    catalog:async(_,agent)=>({options:[{id:agent+'-new',name:agent,efforts:['low','high'],preferred:'high'}]})
+  });
+  t.after(async()=>{const closed=once(server,'close');server.close();await closed;db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});});
+  const auth={Authorization:'Bearer '+token,Origin:origin,'Content-Type':'application/json'};
+  const post=(payload,headers=auth)=>fetch(origin+'/discussion',{method:'POST',headers,body:JSON.stringify({taskId:id,action:'modelSettings',...payload})});
+  const pair={codex:{model:'codex-new',effort:'low'},antigravity:{model:'antigravity-new',effort:'high'}};
+  const change={worker:'antigravity',expectedWorker:'codex',expectedModels:null,pair};
+  assert.equal((await post({agent:'codex'})).status,200);
+  assert.equal((await post(change,{})).status,401);
+  assert.equal((await post({...change,pair:{...pair,codex:{model:'codex-new',effort:'bad'}}})).status,409);
+  assert.equal((await post(change)).status,200);
+  assert.equal((await post({...change,expectedWorker:'antigravity'})).status,409);
+  const snap=await (await fetch(origin+'/api?task='+id,{headers:auth})).json();
+  assert.equal(snap.rounds[0].model,'actual-old');
+  assert.equal(snap.rounds[0].effort,'medium');
+  assert.equal(snap.rounds[0].roundModels,null);
+  assert.equal(snap.nextWorker,'antigravity');
+  assert.deepEqual(snap.models,{codex:pair.codex,antigravity:{...pair.antigravity,embedded:true}});
+});
+
+
+test('batch trash and recover are authenticated, reversible and skip busy or stale tasks',async t=>{
+  const state=mkdtempSync(join(tmpdir(),'batch-session-')),db=openStore(state);
+  const ids=['00000000-0000-4000-8000-000000000780','00000000-0000-4000-8000-000000000781','00000000-0000-4000-8000-000000000782'];
+  for(const id of ids){
+    reserveTask(db,{id,project:state,key:state,conversation:id,mode:'read-only',worker:'codex',owner:'test',criteria:null,requestId:null,requestHash:null},'test');
+    if(id!==ids[2])db.prepare("UPDATE tasks SET status='completed',decision='accept' WHERE id=?").run(id);
+  }
+  const {origin,token,server}=await serveMonitor(()=>({state,roots:[state]}));
+  t.after(async()=>{const closed=once(server,'close');server.close();await closed;db.close();rmSync(state,{recursive:true,force:true,maxRetries:3});});
+  const auth={Authorization:'Bearer '+token,Origin:origin,'Content-Type':'application/json'};
+  const post=(operation,items,headers=auth)=>fetch(origin+'/discussion',{method:'POST',headers,body:JSON.stringify({action:'batchSessions',taskId:ids[0],operation,items})});
+  assert.equal((await post('trash',ids.map(id=>({id})),{})).status,401);
+  assert.equal((await post('purge',ids.map(id=>({id})))).status,409);
+  const trashed=await (await post('trash',ids.map(id=>({id})))).json();
+  assert.deepEqual(trashed.results.map(r=>r.ok),[true,true,false]);
+  assert.equal(db.prepare('SELECT count(*) n FROM tasks').get().n,3);
+  const restore=await (await post('recover',trashed.results.slice(0,2).map(({id,receipt})=>({id,receipt})))).json();
+  assert.deepEqual(restore.results.map(r=>r.ok),[true,true]);
+  assert.equal(db.prepare('SELECT count(*) n FROM session_meta WHERE deleted_at IS NOT NULL').get().n,0);
+});

@@ -194,3 +194,13 @@
 #modelRoleLabel{display:flex;flex-direction:column;gap:7px;margin:14px 0;font-size:12px;font-weight:600}#modelWorker{width:100%;min-width:0;padding:9px;border:1px solid var(--edge);border-radius:9px;background:var(--panel);color:inherit;font:inherit}
 
 #modelRoleLabel>span{display:flex;align-items:center;justify-content:space-between}#swapRole{padding:5px 10px;background:var(--raised);color:var(--accent);border:1px solid var(--edge);border-radius:8px;font-weight:600}
+
+.batchToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;color:var(--muted);font-size:12px}
+.batchToolbar>button,#batchControls button,#binBatch button{border:1px solid var(--edge);padding:5px 9px;border-radius:7px;background:var(--raised)}
+#batchControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.batchToolbar label,.binEntry{display:flex;align-items:center;gap:7px}
+.batchCheck{position:absolute;left:12px;top:18px;z-index:2;accent-color:var(--active)}
+#list.selecting .session{padding-left:35px}
+#list.selecting .sessionMore{display:none}
+#batchSummary{max-height:220px;overflow:auto;overflow-wrap:anywhere}
+#binStatus{color:var(--muted);font-size:12px}

@@ -23,7 +23,7 @@ export function openStore(stateDir) {
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
     for (const [name, type] of Object.entries({
-      native_thread:'TEXT',transport:'TEXT',effort:'TEXT',model_source:'TEXT',runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
+      model_choices:'TEXT',native_thread:'TEXT',transport:'TEXT',effort:'TEXT',model_source:'TEXT',runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
       workflow:"TEXT DEFAULT 'fast'", gate:'TEXT', tokens:'INTEGER', versions:'TEXT',

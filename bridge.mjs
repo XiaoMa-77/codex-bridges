@@ -8,7 +8,7 @@ import { toolDefinitions, discovery, checkText, validateWait, idPattern } from '
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { existsSync,readFileSync } from 'node:fs';
-import {readModels,nextWorker} from './models.mjs';
+import {readModels,nextWorker,freezeModels} from './models.mjs';
 import { AppServer } from './app-server.mjs';
 
 import { folder, startArchive, addArchive, archiveOutputs } from './archive.mjs';
@@ -545,7 +545,7 @@ function drainQueue() {
   queued.delete(id);
   active.set(id, job);
   try {
-    job.choice=readModels(db,job.conversation)?.[job.worker];
+    job.choice=freezeModels(db,readTask(id))?.[job.worker];
     if(job.mode==='workspace-write')job.baseline=capture(job.project,stateDir);
     db.prepare("UPDATE tasks SET gate=NULL,phase='starting', launching=?, cold=? WHERE id=?").run(Date.now(), Number(!serverPromise), id);
     if(job.worker==='antigravity'){void runAntigravity(job,prompt,existing);return;}

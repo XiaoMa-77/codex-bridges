@@ -267,6 +267,82 @@ const Room=(()=>{
     $('filesDialog').showModal();
   }
   let menuTask,undoTimer,undoTarget;
+  let batch=false,visibleRows=[],batchBusy=false;
+  const batchIds=new Set(),binIds=new Set();
+  const batchMode=()=>batch;
+  function syncBatch(){
+    const eligible=visibleRows.filter(r=>r.batchEligible).map(r=>r.id);
+    for(const id of batchIds)if(!eligible.includes(id))batchIds.delete(id);
+    $('batchControls').hidden=!batch;
+    $('list').classList.toggle('selecting',batch);
+    $('batchToggle').setAttribute('aria-pressed',String(batch));
+    setText($('batchToggle'),batch?'退出多选':'批量管理');
+    setText($('batchCount'),batchIds.size+' 项');
+    $('batchAll').checked=eligible.length>0&&eligible.every(id=>batchIds.has(id));
+    $('batchAll').indeterminate=batchIds.size>0&&!$('batchAll').checked;
+    $('batchAll').disabled=!eligible.length||batchBusy;
+    $('batchTrash').disabled=!batchIds.size||batchBusy;
+    for(const box of $('list').querySelectorAll('.batchCheck')){
+      box.hidden=!batch;box.checked=batchIds.has(box.dataset.id);
+    }
+  }
+  function drawBatch(rows){visibleRows=rows;syncBatch();}
+  function toggleBatch(id){if(batchBusy||!visibleRows.some(r=>r.id===id&&r.batchEligible))return;
+    if(batchIds.has(id))batchIds.delete(id);else batchIds.add(id);syncBatch();}
+  async function batchAction(operation,items){
+    const combined=[];
+    for(let i=0;i<items.length;i+=250){
+      const part=items.slice(i,i+250),response=await post('batchSessions',{operation,items:part},part[0].id);
+      combined.push(...response.results);
+    }
+    return combined;
+  }
+  function openBatchTrash(){
+    const items=visibleRows.filter(r=>batchIds.has(r.id)&&r.batchEligible);
+    if(!items.length)return;
+    const dlg=$('batchConfirm'),submit=$('batchSubmit');
+    setText($('batchSummary'),'已选择 '+items.length+' 条会话：'+items.map(r=>r.title||project(r.project)).join('、'));
+    setText($('batchStatus'),'');submit.disabled=false;
+    submit.onclick=async()=>{
+      if(batchBusy)return;
+      batchBusy=true;submit.disabled=true;
+      dlg.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);dlg.oncancel=e=>e.preventDefault();
+      try{
+        const results=await batchAction('trash',items.map(r=>({id:r.id})));
+        const done=results.filter(r=>r.ok),failed=results.filter(r=>!r.ok);
+        for(const r of done){batchIds.delete(r.id);if(requested===r.id||data.rounds.some(x=>x.id===r.id))requested='';}
+        if(failed.length){setText($('batchStatus'),'成功 '+done.length+' 条，未删除 '+failed.length+' 条：'+failed.map(r=>r.error).join('；'));submit.hidden=true;}
+        else{dlg.close();toast('已将 '+done.length+' 条会话移入回收站');batch=false;batchIds.clear();}
+        refreshSessions();
+      }catch(e){setText($('batchStatus'),e.message);}
+      finally{batchBusy=false;submit.disabled=false;dlg.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);dlg.oncancel=null;syncBatch();}
+    };
+    submit.hidden=false;dlg.showModal();
+  }
+  function syncBin(){
+    const allowed=(data?.trash||[]).filter(t=>!t.native?.some(n=>n.removed));
+    for(const id of binIds)if(!allowed.some(t=>t.id===id))binIds.delete(id);
+    $('discarded').querySelectorAll('.binCheck').forEach(b=>b.checked=binIds.has(b.dataset.id));
+    $('binAll').checked=allowed.length>0&&allowed.every(t=>binIds.has(t.id));
+    $('binAll').indeterminate=binIds.size>0&&!$('binAll').checked;
+    $('binAll').disabled=!allowed.length||batchBusy;
+    $('binRestore').disabled=!binIds.size||batchBusy;setText($('binSelected'),binIds.size+' 项');
+  }
+  async function restoreBatch(){
+    const items=(data?.trash||[]).filter(t=>binIds.has(t.id));
+    if(!items.length||batchBusy)return;
+    batchBusy=true;syncBin();
+    try{
+      const results=await batchAction('recover',items.map(t=>({id:t.id,receipt:t.receipt})));
+      const done=results.filter(r=>r.ok),failed=results.filter(r=>!r.ok);
+      for(const r of done){binIds.delete(r.id);$('discarded').querySelector('[data-bin-id="'+r.id+'"]')?.remove();}
+      if(undoTarget&&done.some(r=>r.id===undoTarget.id))$('undoBar').hidden=true;
+      setText($('binStatus'),'已恢复 '+done.length+' 条'+(failed.length?'；未恢复 '+failed.length+' 条：'+failed.map(r=>r.error).join('；'):''));
+      $('collection').value='all';refreshSessions();
+      if(!failed.length){$('recycle').close();toast('已恢复 '+done.length+' 条会话');}
+    }catch(e){setText($('binStatus'),e.message);}
+    finally{batchBusy=false;syncBin();}
+  }
   function binCount(){
     setText($('binCount'),data.trash?.length||0);
   }
@@ -400,7 +476,7 @@ const Room=(()=>{
     if(!field.hidden)field.select();
   }
   function showBin(){
-    const list=$('discarded');list.replaceChildren();
+    const list=$('discarded');list.replaceChildren();binIds.clear();setText($('binStatus'),'');
     if(!data?.trash?.length)list.append(el('p','blank','回收站是空的'));
     for(const t of data?.trash||[]){
       const entry=el('section'),buttons=el('div','buttons');
@@ -409,10 +485,15 @@ const Room=(()=>{
       restore.onclick=()=>recover(t);
       purge.onclick=()=>confirmSession(data.trash?.find(item=>item.id===t.id)||t,'purge');
       buttons.append(restore,purge);
-      entry.append(el('strong','',t.title||project(t.project)),el('small','',t.count+' 轮 · '+new Date(t.at).toLocaleString()),el('p','',t.preview||t.project),buttons);
+      entry.dataset.binId=t.id;
+      const label=el('label','binEntry'),check=el('input','binCheck');check.type='checkbox';check.dataset.id=t.id;check.disabled=restore.disabled;
+      check.setAttribute('aria-label','选择 '+(t.title||project(t.project)));
+      check.onchange=()=>{if(check.checked)binIds.add(t.id);else binIds.delete(t.id);syncBin();};
+      label.append(check,el('strong','',t.title||project(t.project)));
+      entry.append(label,el('small','',t.count+' 轮 · '+new Date(t.at).toLocaleString()),el('p','',t.preview||t.project),buttons);
       list.append(entry);
     }
-    $('recycle').showModal();
+    syncBin();$('recycle').showModal();
   }
   document.addEventListener('DOMContentLoaded',()=>{
     $('sessionMenu').onclick=async e=>{
@@ -423,6 +504,12 @@ const Room=(()=>{
       try{await post('configure',{field:action,value:!t.room?.[action]},t.id);refreshSessions();}
       catch(error){toast(error.message);}
     };
+    $('batchToggle').onclick=()=>{if(batchBusy)return;batch=!batch;batchIds.clear();syncBatch();};
+    $('batchAll').onchange=()=>{batchIds.clear();if($('batchAll').checked)for(const r of visibleRows)if(r.batchEligible)batchIds.add(r.id);syncBatch();};
+    $('batchTrash').onclick=openBatchTrash;
+    $('list').addEventListener('change',e=>{if(e.target.matches('.batchCheck'))toggleBatch(e.target.dataset.id);});
+    $('binAll').onchange=()=>{binIds.clear();if($('binAll').checked)for(const t of data?.trash||[])if(!t.native?.some(n=>n.removed))binIds.add(t.id);syncBin();};
+    $('binRestore').onclick=restoreBatch;
     $('openBin').onclick=showBin;
     $('undoDelete').onclick=()=>recover(undoTarget);
     $('collection').onchange=()=>{
@@ -483,5 +570,5 @@ const Room=(()=>{
     $('pdf').onclick=()=>{$('printLog').textContent=transcript();$('controls').close();window.print();};
     window.addEventListener('beforeprint',()=>{if(current())$('printLog').textContent=transcript();});
   });
-  return {post,download,manage,binCount,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
+  return {post,download,manage,binCount,drawBatch,batchMode,toggleBatch,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
 })();

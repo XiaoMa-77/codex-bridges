@@ -1,4 +1,4 @@
-import {readModels} from './models.mjs';
+import {roundModels} from './models.mjs';
 import {randomUUID} from 'node:crypto';
 import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,sep} from 'node:path';
@@ -93,7 +93,7 @@ export async function reviewDue(db,settings,review=runReviewer,now=Date.now()){
       try{
         let tokens;
         const usage=n=>{if(Number.isSafeInteger(n)&&n>0)tokens=n;};
-        ({kind,evidence}=await evaluateReview(db,row,{assistant,choice:readModels(db,row.conversation_id)?.[assistant],settings,project,mode:'read-only',usage,
+        ({kind,evidence}=await evaluateReview(db,row,{assistant,choice:roundModels(db,row)?.[assistant],settings,project,mode:'read-only',usage,
           onSession:id=>recordNative(db,row.conversation_id,assistant,id,'review')},review));
         if(tokens)db.prepare('UPDATE tasks SET tokens=coalesce(tokens,0)+? WHERE id=?').run(tokens,row.id);
       }catch{

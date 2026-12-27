@@ -175,8 +175,9 @@ function fakeAntigravity(){
   const send=o=>console.log(JSON.stringify(o));
   const input=JSON.parse(fs.readFileSync(0,'utf8')).message.content;
   if(input.includes('choice probe')){
-    assert.equal(args[args.indexOf('--model')+1],'neon-xhigh');
-    assert.equal(args[args.indexOf('--effort')+1],'xhigh');
+    const effort=input.includes('continue with new executor')?'low':'xhigh';
+    assert.equal(args[args.indexOf('--model')+1],'neon-'+effort);
+    assert.equal(args[args.indexOf('--effort')+1],effort);
   }
   const resumed=args.includes('--conversation');
   if(resumed)assert.equal(args[args.indexOf('--conversation')+1],id);
@@ -434,7 +435,10 @@ test('swap roles twice in an existing bridge conversation without leaking privat
     assert.equal((await wait(first.taskId)).status,'completed');
     const original=row(first.taskId).native_thread;
     db.prepare("INSERT INTO messages(task_id,kind,body,at) VALUES(?,'ask:codex:private','PRIVATE_DIRECT_DISCUSSION',?)").run(first.taskId,Date.now());
-    switchWorker(db,row(first.taskId),'antigravity','codex');
+    const originalPair=readModels(db,first.conversationId);
+    const updatedPair=validatePair(catalog,{...choice,antigravity:{model:'neon',effort:'low'}});
+    switchWorker(db,row(first.taskId),'antigravity','codex',updatedPair,originalPair);
+    assert.deepEqual(JSON.parse(row(first.taskId).model_choices),originalPair);
     assert.equal(row(first.taskId).worker,'codex');
     assert.equal((await wait(first.taskId)).nextWorker,'antigravity');
     const next=await call('codex_review',{taskId:first.taskId,decision:'revise',feedback:'choice probe continue with new executor',evidence:'check again',waitSeconds:0});
@@ -443,6 +447,9 @@ test('swap roles twice in an existing bridge conversation without leaking privat
     assert.equal(result.conversationId,first.conversationId);
     assert.equal(result.worker,'antigravity');
     assert.equal(result.supervisor,'codex');
+    assert.equal(result.model,'neon-low');
+    assert.equal(result.effort,'low');
+    assert.deepEqual(JSON.parse(row(next.taskId).model_choices),updatedPair);
     assert.match(result.result,/^new .*Role handoff in the SAME bridge conversation/s);
     assert.match(result.result,/original shared task/);
     assert.doesNotMatch(result.result,/PRIVATE_DIRECT_DISCUSSION/);

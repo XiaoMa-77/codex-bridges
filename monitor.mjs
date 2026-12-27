@@ -74,7 +74,7 @@ export function snapshot(db, roots, requested, search='') {
       preference:db.prepare('SELECT workflow FROM preferences WHERE project=?').get(r.project_key)?.workflow,
       consults:db.prepare('SELECT id,stage,activity,recipient,created FROM consultations WHERE task=? ORDER BY rowid').all(r.id),
       uploads:Object.fromEntries(db.prepare('SELECT id,files FROM uploads WHERE task=?').all(r.id).map(u=>[u.id,JSON.parse(u.files)])),
-      id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
+      roundModels:r.model_choices==null?null:JSON.parse(r.model_choices),id:r.id, created:r.created ?? r.updated, updated:r.updated, started:r.started, finished:r.finished,
       launching:r.launching, serverReady:r.server_ready, firstOutput:r.first_output, cold:r.cold,
       reviewDueAt:r.supervised_at && r.finished ? r.finished+reviewDelay : null,
       reviewing:!!r.reviewer_pid && !r.proposal && !r.decision,
@@ -167,6 +167,20 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
         if(!row||!roots.some(root=>inside(root,row.project)))return reply(404,'{}');
         try{
           const replyTask=()=>reply(200,JSON.stringify({taskId:row.id}));
+          if(input.action==='batchSessions'){
+            const action=input.operation, items=input.items;
+            if(!['trash','recover'].includes(action)||!Array.isArray(items)||!items.length||items.length>250||
+               items.some(i=>!i||!idPattern.test(i.id))||new Set(items.map(i=>i.id)).size!==items.length)
+              throw Error('批量操作范围无效。');
+            const results=[];
+            for(const item of items){
+              const target=db.prepare('SELECT * FROM tasks WHERE id=?').get(item.id);
+              if(!target||!roots.some(root=>inside(root,target.project))){results.push({id:item.id,ok:false,error:'会话不存在或超出授权范围。'});continue;}
+              try{results.push({id:item.id,ok:true,...manageSession(db,state,target,{action,receipt:item.receipt})});}
+              catch(e){results.push({id:item.id,ok:false,error:e.message});}
+            }
+            return reply(200,JSON.stringify({results}));
+          }
           if(input.action==='previewPurge')return reply(200,JSON.stringify(await previewPurge(db,state,row,input.receipt)));
           if(input.action==='purge')return reply(200,JSON.stringify(await purgeSession(db,settings,row,input)));
           if(['rename','trash','recover'].includes(input.action))
@@ -178,16 +192,19 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
             switchWorker(db,row,input.worker,input.expectedWorker);
             return replyTask();
           }
-          if(input.action==='models'){
-            if(readModels(db,row.conversation_id)!=='pending')throw Error('当前会话无需选择模型。');
+          if(input.action==='models'||input.action==='modelSettings'){
+            const initial=input.action==='models';
             if(input.agent)return reply(200,JSON.stringify(await catalog(settings,input.agent)));
+            if(initial&&readModels(db,row.conversation_id)!=='pending')throw Error('当前会话无需选择模型。');
             const chosen=input.worker;
             if(chosen!==undefined&&(!['codex','antigravity'].includes(chosen)||chosen==='antigravity'&&!settings.agy||chosen==='codex'&&!settings.codex))throw Error('所选执行方 CLI 未配置。');
             const lists={};
             await Promise.all(['codex','antigravity'].map(async agent=>{
               if(input.pair?.[agent]!=null)lists[agent]=await catalog(settings,agent);
             }));
-            confirmModels(db,row,validatePair(lists,input.pair),chosen);
+            const pair=validatePair(lists,input.pair);
+            if(initial)confirmModels(db,row,pair,chosen);
+            else switchWorker(db,row,chosen,input.expectedWorker,pair,input.expectedModels);
             return replyTask();
           }
           if(['message','resume','requestReview'].includes(input.action)&&readModels(db,row.conversation_id)==='pending'&&row.status!=='interrupted'&&row.status!=='failed')

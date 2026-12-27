@@ -256,7 +256,7 @@ function showList(){
     if(state==='working' || state==='pending')counts[state]++;
     if(filter!=='all' && state!==filter)continue;
     rows.push({key:'thread:'+task.conversation,id:task.id,state,label:$('collection').value==='attention'?task.attention||status(task):status(task),project:task.project,title:task.title,
-      mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
+      batchEligible:task.status!=='running'&&!task.reviewing,mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
   }
   for(const button of $('filters').children)setText(button.firstElementChild,counts[button.dataset.filter]);
   setText($('count'),rows.length);
@@ -268,13 +268,16 @@ function showList(){
       const wrap=el('div','sessionRow'),button=el('button','session'),more=el('button','sessionMore','⋯');
       more.setAttribute('aria-haspopup','dialog');
       button.append(el('b'),el('small'),el('p'),el('time'));
-      wrap.append(button,more);
+      const check=el('input','batchCheck');check.type='checkbox';check.hidden=true;
+      wrap.append(button,check,more);
       return wrap;
     }
     const more=node.lastElementChild;
     more.dataset.session=row.id;
     more.title='管理会话';
     more.setAttribute('aria-label','管理会话 '+(row.title||project(row.project)));
+    const check=node.querySelector('.batchCheck');check.dataset.id=row.id;check.disabled=!row.batchEligible;
+    check.setAttribute('aria-label','选择 '+(row.title||project(row.project)));
     node=node.firstElementChild;
     node.dataset.id=row.id;
     node.className='session '+row.state;
@@ -287,6 +290,7 @@ function showList(){
     setText(when,date(row.created)+'  '+clock(row.created).slice(0,5));
   });
   restore();
+  Room.drawBatch(rows);
 }
 function fileCards(row){
   const group=el('div','fileGrid');
@@ -645,11 +649,18 @@ const stepNodes=Array.from({length:4},()=>{
   $('steps').append(node);
   return node;
 });
-const metaNodes=['执行模型','思考强度','文件权限','会话轮次','派单时间','结束时间'].map(label=>{
-  const value=el('dd');
-  $('metadata').querySelector('dl').append(el('dt','',label),value);
-  return value;
-});
+function metaFields(container,labels){
+  return labels.map(label=>{
+    const value=el('dd');
+    container.append(el('dt','',label),value);
+    return value;
+  });
+}
+const nextMeta=metaFields($('nextSettings').querySelector('dl'),['指挥方模型','指挥方思考强度','执行方模型','执行方思考强度']);
+const metaNodes=metaFields($('roundMeta'),['指挥方模型','指挥方思考强度','执行方模型','执行方思考强度','文件权限','会话轮次','派单时间','结束时间']);
+const agentName=agent=>agent==='codex'?'Codex':'Antigravity';
+const commander=agent=>agent==='codex'?'antigravity':'codex';
+function selectedModel(agent,choice,missing='CLI 默认'){return agentName(agent)+' · '+(choice?.model||missing);}
 const hints={awaiting_user:'只有你能确认验收。补充意见后将继续讨论。',pending:'执行方已交付，等待指挥方核验。',blocked:'验收遇到阻碍，请查看反馈。',untracked:'早期任务没有验收记录。',incomplete:'本轮未完成，请检查执行事件和错误。'};
 function showDetails(round){
   const badge=$('badge');
@@ -678,7 +689,13 @@ function showDetails(round){
     : needsInput(round)?'复核遇到阻碍，请查看反馈并补充意见。':hints[round.review];
   $('hint').hidden=!hint;
   setText($('hint'),hint||'');
-  [modelDescription(round),round.effort||'未报告',round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
+  const next=data.nextWorker||round.worker, nextLead=commander(next), upcoming=data.models==='pending'?null:data.models;
+  [selectedModel(nextLead,upcoming?.[nextLead],round.choosing?'待选择':'CLI 默认'),upcoming?.[nextLead]?.effort||(round.choosing?'待选择':'随 CLI'),
+    selectedModel(next,upcoming?.[next],round.choosing?'待选择':'CLI 默认'),upcoming?.[next]?.effort||(round.choosing?'待选择':'随 CLI')].forEach((value,index)=>setText(nextMeta[index],value));
+  const lead=commander(round.worker), leadChoice=round.roundModels?.[lead], execChoice=round.roundModels?.[round.worker];
+  [selectedModel(lead,leadChoice,'未记录'),leadChoice?.effort||'未报告',
+    round.model?agentName(round.worker)+' · '+modelDescription(round):selectedModel(round.worker,execChoice,round.status==='running'?'等待启动':'未记录'),
+    round.effort||execChoice?.effort||'未报告',round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
     round.created?fullTime(round.created).split('.')[0]:'—',
     round.finished?fullTime(round.finished).split('.')[0]:(round.status==='running'?'进行中':'—')].forEach((value,index)=>setText(metaNodes[index],value));
   criteria(round);
@@ -978,7 +995,7 @@ $('list').onclick=event=>{
   const more=event.target.closest('button[data-session]');
   if(more)return Room.manage(more);
   const button=event.target.closest('button[data-id]');
-  if(button)selectTask(button.dataset.id);
+  if(button){if(Room.batchMode())Room.toggleBatch(button.dataset.id);else selectTask(button.dataset.id);}
 };
 $('latest').onclick=()=>selectTask('');
 $('filters').onclick=event=>{

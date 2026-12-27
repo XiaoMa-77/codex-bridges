@@ -125,7 +125,20 @@ export function nextWorker(db,row){
   const selected=db.prepare('SELECT next_worker FROM rooms WHERE id=?').get(row.conversation_id)?.next_worker;
   return ['codex','antigravity'].includes(selected)?selected:row.worker;
 }
-export function switchWorker(db,row,worker,expected){
+export function roundModels(db,row){
+  const raw=row.model_choices;
+  return raw!=null?JSON.parse(raw):readModels(db,row.conversation_id);
+}
+
+export function freezeModels(db,row){
+  if(row.model_choices!=null)return JSON.parse(row.model_choices);
+  const pair=readModels(db,row.conversation_id);
+  const snapshot=pair==='pending'?null:pair;
+  db.prepare('UPDATE tasks SET model_choices=? WHERE id=? AND model_choices IS NULL').run(JSON.stringify(snapshot),row.id);
+  return snapshot;
+}
+
+export function switchWorker(db,row,worker,expected,pair,expectedModels){
   if(!['codex','antigravity'].includes(worker))throw Error('无效执行方。');
   db.exec('BEGIN IMMEDIATE');
   try{
@@ -135,6 +148,17 @@ export function switchWorker(db,row,worker,expected){
     if(readModels(db,row.conversation_id)==='pending')throw Error('请先确认本会话的模型和角色。');
     const before=nextWorker(db,row);
     if(expected!==before)throw Error('角色已在其他窗口变化，请刷新。');
+    const current=readModels(db,row.conversation_id);
+    if(pair!==undefined){
+      if(JSON.stringify(expectedModels)!==JSON.stringify(current))throw Error('模型设置已在其他窗口变化，请刷新。');
+      // Preserve the choices of previous rounds, including the active worker and its eventual reviewer.
+      db.prepare("UPDATE tasks SET model_choices=? WHERE conversation_id=? AND model_choices IS NULL AND (launching IS NOT NULL OR status<>'running')").run(JSON.stringify(current),row.conversation_id);
+      db.prepare('INSERT INTO rooms(id,models) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET models=excluded.models').run(row.conversation_id,JSON.stringify(pair));
+      if(JSON.stringify(pair)!==JSON.stringify(current)){
+        const describe=agent=>pair[agent]?pair[agent].model+' / '+(pair[agent].effort||'随 CLI'):'CLI 默认';
+        db.prepare("INSERT INTO messages(task_id,kind,body,at) VALUES(?,'control',?,?)").run(row.id,'用户更新下一轮模型：Codex '+describe('codex')+'；Antigravity '+describe('antigravity'),Date.now());
+      }
+    }
     if(worker!==before){
       db.prepare('INSERT INTO rooms(id,next_worker) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET next_worker=excluded.next_worker').run(row.conversation_id,worker);
       const label=worker==='codex'?'Antigravity 指挥 / Codex 执行':'Codex 指挥 / Antigravity 执行';
