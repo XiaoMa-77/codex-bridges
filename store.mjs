@@ -177,6 +177,7 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
     if(job.sourceId&&!db.prepare("SELECT 1 FROM tasks WHERE id=? AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)").get(job.sourceId))
       throw Error('来源会话已删除。');
     const pref=db.prepare('SELECT * FROM rooms WHERE id=?').get(job.conversation);
+    if(pref?.next_worker && pref.next_worker!==job.worker)throw Error('执行方刚刚发生变化，请刷新后重新发送。');
     if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
     if(job.resumedFrom){
       const prior=resumeCandidate(db,job.resumedFrom);
@@ -196,8 +197,8 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
     if(job.chooseModels)db.prepare("INSERT INTO rooms(id,models) VALUES(?,'pending') ON CONFLICT(id) DO UPDATE SET models='pending' WHERE rooms.models IS NULL").run(job.conversation);
     const workflow=job.workflow||'fast';
     const gate=workflow==='strict'?'authorize':['plan','independent'].includes(workflow)?'plan':null;
-    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=?,runtime=?,resumed_from=?,transport=? WHERE id=?')
-      .run(now,workflow,gate,JSON.stringify(runtime(job.project)),job.resumedFrom??null,job.transport??job.worker??'codex',job.id);
+    db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=?,runtime=?,resumed_from=?,transport=?,model_choices=? WHERE id=?')
+      .run(now,workflow,gate,JSON.stringify(runtime(job.project)),job.resumedFrom??null,job.transport??job.worker??'codex',pref?.models==='pending'?null:pref?.models??null,job.id);
     if(job.inboxId){
       prepareDelivery();
       settleDelivery(db,job.inboxId,job.id);

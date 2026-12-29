@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync,writeFileSync,mkdtempSync,rmSync } from 'node:fs';
@@ -23,6 +24,9 @@ test('local monitor respects project roots, authentication, live updates and sco
   const read=(headers={},options={},path='/api')=>fetch(origin+path,{
     ...options,headers:{authorization:'Bearer '+token,...headers}});
   assert.equal(server.address().address,'127.0.0.1');
+  const stamp=execFileSync(process.execPath,[join(import.meta.dirname,'../monitor.mjs'),'--print-build'],{encoding:'utf8'}).trim();
+  assert.match(stamp,/^[a-f0-9]{64}$/);
+  assert.equal((await (await fetch(origin+'/ping')).json()).build,stamp);
   for(const icon of ['codex','antigravity','brand']) {
     const response=await fetch(origin+'/'+icon+'.svg');
     assert.match(response.headers.get('content-type'),/^image\/svg\+xml/);

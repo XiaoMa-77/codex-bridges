@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -27,4 +28,12 @@ test('new desktop shortcut is branded while native executable and MCP commands s
   assert.match(installer, /'CodexBridges\.exe'/u);
   assert.match(read('README.md'), /\$codex-bridges/u);
   assert.match(read('README.zh-CN.md'), /\/codex_bridges/u);
+});
+
+test('Windows rejects a system-drive installation before writing files', {skip:process.platform!=='win32'}, () => {
+  const result=spawnSync('pwsh.exe',['-NoProfile','-File',join(root,'Get-BridgeRoot.ps1'),
+    '-InstallRoot',join(process.env.SystemRoot,'AgentOne')],{encoding:'utf8'});
+  assert.ifError(result.error);
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/非系统盘/);
 });

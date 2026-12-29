@@ -59,8 +59,10 @@
     <div class="sideTitle"><select id="collection" aria-label="任务中心"><option value="active">最近会话</option><option value="attention">等我处理</option><option value="queue">任务队列</option><option value="star">我的收藏</option><option value="archived">已归档</option><option value="all">全部会话</option></select> <span id="count">0</span><button id="latest" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg>跟随最新</button></div>
     <div id="batchToolbar" class="batchToolbar"><button id="batchToggle" aria-pressed="false">批量管理</button><div id="batchControls" hidden><label><input id="batchAll" type="checkbox"> 全选</label><span id="batchCount">0 项</span><button id="batchTrash" class="danger" disabled>删除</button></div></div>
     <nav id="list" aria-label="最近会话"></nav>
+    <div class="localTools">
     <button id="storageBtn" class="binLink"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></svg>存储管理</button>
     <button id="openBin" class="binLink"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>回收站<span id="binCount">0</span></button>
+    </div>
     <footer><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m9 12 2 2 4-5"/></svg>本机协作 <span>127.0.0.1</span></footer>
   </aside>
   <main>
@@ -78,23 +80,21 @@
     <section id="empty"><div class="duo"><i class="avatar lead"></i><i class="avatar worker"></i></div><h2>开启你的第一次协作</h2><p>Agent One 连接已经登录的 Codex 与 Antigravity；从任一助手派单，随后在这里跟进执行、独立复核和人工验收。</p><div class="emptyCommands"><span>Antigravity <code>/codex_bridges</code></span><span>Codex <code>$codex-bridges</code></span></div><small>原有桥接命令保持兼容，无需重新配置。</small></section>
     <section id="workspace" hidden>
       <div id="heading">
-        <div class="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg></div>
-        <div class="project"><h2 id="title"></h2><div class="location"><span id="path"></span><button id="copyPath" class="icon" title="复制项目路径" aria-label="复制项目路径"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#copy-icon"/></svg></button></div></div>
-        <button class="roomAction" id="labBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>科研工具</button>
-        <button class="roomAction" id="versionsBtn"><span>文件版本</span></button>
-        <button class="roomAction" id="roomBtn"><span>协作设置</span></button>
-        <a id="native" hidden>在 Codex 打开<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+        <div class="projectIdentity">
+          <div class="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg></div>
+          <div class="project"><h2 id="title"></h2><div class="location"><span id="path"></span><button id="copyPath" class="icon" title="复制项目路径" aria-label="复制项目路径"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#copy-icon"/></svg></button></div></div>
+        </div>
+        <div id="presence"><div id="members" aria-label="当前轮协作双方与人工决策"></div></div>
+        <div class="projectTools">
+          <div class="projectActions">
+            <button class="roomAction" id="labBtn" title="科研工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg><span>科研工具</span></button>
+            <button class="roomAction" id="versionsBtn" aria-label="文件版本" title="文件版本"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7 12 3l8 4-8 4-8-4Zm0 5 8 4 8-4M4 17l8 4 8-4"/></svg><span>文件版本</span></button>
+            <button class="roomAction" id="roomBtn" aria-label="协作设置" title="协作设置"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Zm7 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z"/></svg><span>协作设置</span></button>
+            <a id="native" aria-label="在 Codex 打开" title="在 Codex 打开" hidden><span>在 Codex 打开</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+          </div>
+          <div class="projectStatus"><div id="meter"></div><button id="gate" hidden></button></div>
+        </div>
       </div>
-      <div id="presence"><div id="members" aria-label="当前轮协作双方与人工决策"></div><div id="meter"></div><button id="gate" hidden></button></div>
-      <section id="timings" class="panel" aria-label="本轮耗时">
-        <div class="metric total" title="从派单到执行结束，含排队和启动，不含验收"><span>本轮用时</span><b>—</b></div>
-        <div class="metric queue" title="从派单到开始启动执行器"><span>排队</span><b>—</b></div>
-        <div class="metric launch" title="从开始启动到进入执行"><span>启动</span><b>—</b></div>
-        <div class="metric first" title="从执行开始到首次文字输出，已计入执行用时"><span>首次输出</span><b>—</b></div>
-        <div class="metric run" title="从进入执行到返回结果"><span>执行用时</span><b>—</b></div>
-        <div class="metric" title="执行结束到登记验收，不计入本轮用时"><span>验收等待</span><b>—</b></div>
-        <div id="track" aria-hidden="true" title="已用时间分布 · 排队 / 启动 / 执行，刻度为首次输出"><i class="queue"></i><i class="launch"></i><i class="run"></i><i class="first" hidden></i></div>
-      </section>
       <div class="grid">
         <article class="panel">
           <div class="bar"><div class="tabs" role="group" aria-label="记录视图"><button id="chat" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg>交流记录</button><button id="events" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行事件</button></div>
@@ -109,21 +109,46 @@
               <div class="composeLine">
                 <button id="attachFile" type="button" aria-label="添加附件" title="添加附件 · 支持拖入或粘贴图片"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8.5 8.5a5.7 5.7 0 0 1-8-8l9-9a4 4 0 1 1 5.7 5.7L9 17.4a2 2 0 1 1-2.8-2.8l8.2-8.2"/></svg></button>
                 <select id="recipient" aria-label="消息接收方"><option value="">执行方</option><option value="@Codex ">@Codex</option><option value="@Antigravity ">@Antigravity</option><option value="@全部 ">@全部</option><option value="@互审 ">@互审 · 4 次只读调用</option></select>
-                <button id="composerModel" type="button" aria-label="查看或修改下一轮模型与角色" title="下一轮模型与角色"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><rect x="8" y="4" width="4" height="6" rx="1"/><rect x="12" y="14" width="4" height="6" rx="1"/></svg><span>下一轮模型</span></button><button id="hold" type="button">暂停派单</button>
+                <button id="composerModel" type="button" aria-label="查看或修改下一轮模型与角色" title="下一轮模型与角色"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><rect x="8" y="4" width="4" height="6" rx="1"/><rect x="12" y="14" width="4" height="6" rx="1"/></svg><span>下一轮模型</span></button><button id="hold" type="button" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg><span>暂停派单</span></button>
                 <span id="discussionStatus" role="status"></span>
                 <button id="seeReview" type="button" hidden>查看最新复核</button>
                 <button id="approve" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5z"/><path d="m8.5 11.5 2.4 2.4 4.8-5"/></svg>确认验收</button>
-                <button id="say" type="submit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 18-7-7 18-3-8zM11 13 21 3"/></svg><span>发送</span></button>
+                <button id="say" type="submit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg><span>发送</span></button>
               </div>
             </div>
           </form>
         </article>
-        <div class="details" id="inspector">
-          <div class="inspectorHeading"><span>协作详情</span><small>本轮会话</small></div>
+        <div class="details" id="inspector" role="region" aria-label="协作详情" tabindex="0">
 
-          <section id="state" class="panel"><div class="bar"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>任务进度</h3><span id="badge"></span></div><ol id="steps"></ol><p id="hint" hidden></p><button type="button" id="resumeBtn" class="roomAction" hidden>查看断点并续作</button><button type="button" id="requestReview" hidden>请求一次只读复核</button></section>
-          <section id="criteria" class="panel"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5a1 1 0 0 0-1 1v14h16V6a1 1 0 0 0-1-1h-3M8 11h8m-8 4h5"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg>验收条件 <span id="criteriaCount" class="tabCount" hidden></span></h3><div id="requirements"></div><details id="criteriaReview" class="reviewSummary"><summary class="reviewSummaryHead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 6-3 9-8 11-5-2-8-5-8-11V5z"/><path d="m8 12 3 3 5-6"/></svg><h4>独立复核意见</h4><span id="criteriaReviewState"></span></summary><div id="criteriaReviewText" class="markdown"></div></details></section>
-          <section id="metadata" class="panel"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>本轮信息</h3><div id="nextSettings"><h4>下一轮设置 · 可随时修改</h4><dl class="roleFacts"></dl></div><h4 class="roundMetaHeading">本轮记录</h4><dl id="roundMeta" class="roleFacts"></dl><details class="roundMore"><summary>文件权限、轮次与时间</summary><dl id="roundExtra"></dl></details></section>
+
+          <section id="state" class="panel"><div class="bar"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>任务进度</h3><span id="badge"></span></div><button id="stepCount" aria-expanded="true" aria-controls="steps">
+            <span id="stepElapsed"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle id="stepRing" cx="12" cy="12" r="9" pathLength="100"/></svg>
+            <span id="stepLabel"></span>
+          </button><div class="stepsWrap"><ol id="steps"></ol></div><p id="hint" hidden></p><button type="button" id="resumeBtn" class="roomAction" hidden>查看断点并续作</button><button type="button" id="requestReview" hidden>请求一次只读复核</button></section>
+          <section id="criteria" class="panel"><div class="criteriaHeading"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5a1 1 0 0 0-1 1v14h16V6a1 1 0 0 0-1-1h-3M8 11h8m-8 4h5"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg>验收条件 <span id="criteriaCount" class="tabCount" hidden></span></h3><button id="moreCriteria" aria-expanded="false" aria-controls="requirements" hidden></button></div><div id="requirements"></div><details id="criteriaReview" class="reviewSummary"><summary class="reviewSummaryHead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 6-3 9-8 11-5-2-8-5-8-11V5z"/><path d="m8 12 3 3 5-6"/></svg><h4>独立复核意见</h4><span id="criteriaReviewState"></span></summary><div id="criteriaReviewText" class="markdown"></div></details></section>
+          <section id="metadata" class="panel">
+            <div class="modelHeading">
+              <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>协作模型</h3>
+              <div class="roundSwitch" role="group" aria-label="查看模型配置">
+                <button aria-controls="roundMeta" aria-pressed="true">本轮</button>
+                <button aria-controls="nextSettings" aria-pressed="false">下一轮</button>
+              </div>
+            </div>
+            <dl id="roundMeta" class="roleFacts"></dl>
+            <div id="nextSettings" hidden><dl class="roleFacts"></dl><button id="editNext">调整角色与模型<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div>
+            <details class="roundMore"><summary>本轮详情</summary><dl id="roundExtra"></dl></details>
+          </section>
+          <section id="timings" class="panel" aria-label="本轮耗时">
+            <h3 class="timingTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>运行耗时</h3>
+            <div class="metric total" title="从派单到执行结束，含排队和启动，不含验收"><span>本轮用时</span><b>—</b></div>
+            <div class="metric queue" title="从派单到开始启动执行器"><span>排队</span><b>—</b></div>
+            <div class="metric launch" title="从开始启动到进入执行"><span>启动</span><b>—</b></div>
+            <div class="metric first" title="从执行开始到首次文字输出，已计入执行用时"><span>首次输出</span><b>—</b></div>
+            <div class="metric run" title="从进入执行到返回结果"><span>执行用时</span><b>—</b></div>
+            <div class="metric" title="执行结束到登记验收，不计入本轮用时"><span>验收等待</span><b>—</b></div>
+            <div id="track" aria-hidden="true" title="已用时间分布 · 排队 / 启动 / 执行，刻度为首次输出"><i class="queue"></i><i class="launch"></i><i class="run"></i><i class="first" hidden></i></div>
+          </section>
         </div>
       </div>
     </section>

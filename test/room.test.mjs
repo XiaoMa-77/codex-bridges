@@ -334,3 +334,15 @@ test('runtime records local commit and dependency digests, never contents or unr
   assert.match(host.manifests['requirements.txt'],/^[0-9a-f]{64}$/);
   assert.doesNotMatch(JSON.stringify(host),/example-pkg/);
 });
+
+test('a dispatch prepared for the old executor cannot consume a changed role or model pair',t=>{
+  const {db,id,job}=fixture(t);
+  db.exec("UPDATE tasks SET status='completed',decision='accept'");
+  const pair=JSON.stringify({codex:null,antigravity:{model:'neon-low',effort:'low'}});
+  db.prepare("INSERT INTO rooms(id,next_worker,models) VALUES(?,'antigravity',?)").run(id,pair);
+  const next={...job,id:randomUUID(),worker:'codex',workflow:'strict'};
+  assert.throws(()=>reserveTask(db,next,'next'),/执行方/);
+  assert.equal(db.prepare('SELECT count(*) n FROM tasks').get().n,1);
+  reserveTask(db,{...next,worker:'antigravity'},'next');
+  assert.equal(db.prepare('SELECT model_choices FROM tasks WHERE id=?').get(next.id).model_choices,pair);
+});

@@ -1,121 +1,51 @@
-<p align="center"><img src="monitor/brand.svg" alt="AgentBridge One — The Span" width="112"></p>
+<p align="center"><img src="monitor/brand.svg" width="88" alt="Agent One"></p>
+<h1 align="center">Agent One</h1>
 
-# AgentBridge One
+<p align="center">让 Codex 和 Antigravity 在同一个工作台协作。你可以随时加入讨论，最终由你确认验收。</p>
 
-> 原 Codex Bridges，双向 MCP、技能名称、历史数据和原仓库链接保持兼容。
+<p align="center">
+  <a href="https://github.com/XiaoMa-77/Agent-One/actions/workflows/ci.yml"><img alt="Windows CI" src="https://github.com/XiaoMa-77/Agent-One/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/XiaoMa-77/Agent-One/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/XiaoMa-77/Agent-One?color=2563eb"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-00876c"></a>
+  <a href="docs/setup.md"><img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078d4"></a>
+  <a href="docs/setup.md"><img alt="Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-43853d"></a>
+  <a href="docs/setup.md"><img alt="PowerShell 7+" src="https://img.shields.io/badge/PowerShell-7%2B-535bb3"></a>
+</p>
 
-<p align="center"><strong>一个 AI 执行，另一个 AI 独立复核，最终由你决定。</strong></p>
+[English](README.md) · [下载 Windows 版](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/XiaoMa-77/Agent-One/issues)
 
-<p align="center"><a href="README.md">English</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/releases/latest">正式版</a> · <a href="https://github.com/XiaoMa-77/codex-bridges/archive/refs/heads/main.zip">下载 main 源码包</a></p>
+在任一客户端发起任务，选择谁指挥、谁执行。指挥方提出验收标准并独立复核，执行方返回进度和成果。你可以补材料、追问或要求返工。**只有你确认，任务才会通过验收。** 不选择桥接时，两个助手仍可单独使用。
 
-[![CI](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml/badge.svg)](https://github.com/XiaoMa-77/codex-bridges/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/XiaoMa-77/codex-bridges?color=0969da)](https://github.com/XiaoMa-77/codex-bridges/releases)
-[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](docs/setup.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Desktop WebView2](https://img.shields.io/badge/Desktop-WebView2-0078D6)](desktop-host/README.md)
-[![GitHub stars](https://img.shields.io/github/stars/XiaoMa-77/codex-bridges)](https://github.com/XiaoMa-77/codex-bridges/stargazers)
-[![Release downloads](https://img.shields.io/github/downloads/XiaoMa-77/codex-bridges/total)](https://github.com/XiaoMa-77/codex-bridges/releases)
+![Agent One 三方对话、底部输入框、确认验收与右侧协作详情](docs/images/workspace-light.png)
 
-一个助手负责编写代码，另一个助手独立检查，发现问题就退回修改，最终由你确认验收。AgentBridge One 将 Codex 与 Antigravity 的本地 CLI 双向连接起来，让你保留原生客户端，并通过同一个网页或桌面 App 掌握协作进程。
+*v3.7.0 实际界面，使用模拟会话。[深色主题](docs/images/workspace-dark.png) · [执行事件](docs/images/event-log.png)*
 
-![AgentBridge One 三方协作、任务进度、完整模型记录和运行耗时](docs/images/v3.6/workspace-dark.png)
+## 安装和升级
 
-*v3.6.0 实际监看页，模拟数据。[1280×800 浅色布局](docs/images/v3.6/workspace-light-1280.png) · [更多菜单](docs/images/v3.6/more.png)。*
+1. 准备 Windows、PowerShell 7+、Node.js 24+、Antigravity 和支持 `app-server` 的原生 Codex CLI。先完成登录。双向派单还需要安装并登录 `agy.exe`。桌面端需要 WebView2 Runtime 和 .NET Framework 4.8。
+2. 从 [v3.7.0 发布页](https://github.com/XiaoMa-77/Agent-One/releases/tag/v3.7.0) 下载 **Agent-One-v3.7.0-Windows.zip** 和 **SHA256SUMS.txt**。在下载目录运行 `Get-FileHash .\Agent-One-v3.7.0-Windows.zip -Algorithm SHA256`，和校验文件核对后完整解压。
+3. 双击 [Install-Full.cmd](Install-Full.cmd) 安装桥接、网页和桌面 App。只使用网页可选 [Install.cmd](Install.cmd)。按提示授权项目文件夹。桌面安装器会下载指定版本的 WebView2 SDK 并在本机编译，不需要运行 `npm install`。
+4. 重新打开两个 AI 客户端。双击桌面 **Agent One** 或运行 [Open-Monitor.cmd](Open-Monitor.cmd)。两个入口加载同一套已安装界面，共用会话、文件和验收状态。主题、草稿等偏好由各自的浏览器环境保存。
 
-**[下载 Windows 正式版 v3.6.0](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.6.0/codex-bridges-v3.6.0.zip)** · [SHA-256 校验文件](https://github.com/XiaoMa-77/codex-bridges/releases/download/v3.6.0/SHA256SUMS.txt) · [安装条件](docs/setup.md)
+**从旧版升级**　先等当前任务结束，退出桌面端，关闭旧监看页，再运行完整安装器并重连两个客户端。原 Codex Bridges 和 AgentBridge One 的技能命令、`CodexBridges.exe` 和数据目录保留。已有 Git 克隆可运行 `git remote set-url origin https://github.com/XiaoMa-77/Agent-One.git` 更新地址。
 
-**v3.6.0 正式更名为 AgentBridge One**，重构双主题工作台，顶栏只保留五个主要控件，低频操作收进「更多」。右侧统一概览、验收和执行时间线，下一轮与本轮模型信息独立显示。保留动态模型强度和角色、批量删除与恢复、实验复现、断点续作、讨论纪要等功能。完整解压到非系统盘后，双击 `Install.cmd` 安装网页端，或双击 `Install-Full.cmd` 同时安装桌面 App。
+**存储位置**　优先复用已有的非系统盘安装目录。首次安装优先选择源码所在的非系统固定 NTFS 盘，找不到可用盘会停止安装。可通过 [`-InstallRoot`](docs/setup.md) 指定位置。
 
-| 发起端 | 在新会话里输入 | 执行端 |
-| --- | --- | --- |
-| Antigravity | `/codex_bridges 只读检查当前项目 README，核实安装步骤。` | Codex |
-| Codex | `$codex-bridges 让 Antigravity 只读检查当前项目 README，你再核对原文。` | Antigravity CLI |
-
-**三方群聊** · 打开监看页，在底部选择接收方，或输入 `@全部 请分别评议这个方案`。指挥方与执行方会用各自的本机 CLI 只读回复。通过右上角「更多 → 协作设置」切换项目模式、管理用量提醒和导出记录。「更多 → 文件版本」可以比较和恢复单个文件。[群聊、审批、上传和版本指南](docs/room.md)
+| 内容 | 默认位置 |
+| --- | --- |
+| 数据库、附件与成果归档 | `<非系统盘>:\CodexBridges\<用户名>\state` |
+| 桌面缓存、App 下载 | 同一安装目录的 `desktop-profile` 和 `downloads` |
+| 项目文件 | 你授权的工作区 |
+| MCP、技能和钩子 | 两个客户端各自要求的配置目录 |
+| 网页手动下载 | 浏览器的下载目录，建议在浏览器中选择非系统盘 |
 
 ## 模型与角色设置
 
-新会话先选择 Codex 与 Antigravity 各自的具体模型和思考强度，默认 Antigravity 指挥、Codex 执行。旧会话也可点击右上角 **角色与模型 → 保存设置**，随时交换角色或更换模型及强度；新设置下一轮执行生效，不中断当前工作。右侧同步显示下一轮两端设置和本轮历史记录。
+每个新会话都会等你确认双方的模型、思考强度和分工。默认 Antigravity 指挥、Codex 执行，也可以交换。可选型号由本机 CLI 提供。点击右上角「角色与模型」调整设置，下一轮生效。本轮记录在右侧「协作模型」中保留。
 
-<p align="center"><img src="docs/images/v3.6/models.png" width="92%" alt="模型、思考强度与角色设置，使用模拟数据"></p>
+![选择指挥方、执行方、模型与思考强度](docs/images/models.png)
 
-## 科研工具
-
-在项目标题旁点击 **科研工具**。以上图为例，收到准确率后，你可以先追问随机种子和复现命令。点击回复里的 **实验记录**，就能直接核对这一轮的数据，再决定是否验收。
-
-<p align="center">
-  <a href="docs/images/research/experiment.png"><img src="docs/images/research/experiment.png" width="48%" alt="实验复现，展示环境、命令、参数、随机种子和检查点"></a>
-  <a href="docs/images/research/minutes.png"><img src="docs/images/research/minutes.png" width="48%" alt="讨论纪要，按来源列出共识、风险和后续建议"></a>
-</p>
-
-| 想做什么 | 在监看页怎么操作 |
-| --- | --- |
-| 复现实验 | 在 **实验复现** 选择轮次，分别核对系统记录、助手报告和人工补录。切换工具或轮次会保留窗口内的补录草稿，刷新页面或导出 JSON 前请先保存。 |
-| 从中断处继续 | 任务失败或中断后，打开 **断点续作**，核对进度、执行方和权限，再确认发起新一轮。要从某一步继续训练，实验本身需要保留可用的检查点。 |
-| 留下讨论纪要 | **讨论纪要** 在本机从共享发言中摘录用户决定、共识线索、分歧和后续建议，排除定向讨论。可按消息编号核对原文，导出 Markdown。 |
-| 对照结果、交叉复核 | 打开 **验收对比** 比较前后两轮。在聊天框输入 `@互审` 可让双方独立回答、互相复核，共 4 次只读调用。最终仍由你验收。 |
-| 重复使用检查流程 | 在 **项目记忆** 保存已确认的依据，在 **任务模板** 复用提示词。**定时任务** 可安排只读检查，需要本机监看服务运行，并会使用模型额度。 |
-
-[实验记录、续作和纪要指南](docs/room.md#实验复现断点续作和讨论纪要) · [引用、只读分支与定时任务](docs/room.md#科研工具与定时任务)
-
-**会话管理** · 左侧「批量」支持多选、全选、批量移入回收站；回收站支持多选、全选及批量恢复。左侧会话「⋯」仍支持单条重命名、置顶、收藏、归档或删除。彻底删除默认只清理桥接副本，勾选已关联的原生会话才会同步删除。[删除范围与恢复](docs/room.md#删除与恢复)
-
-<p align="center"><img src="docs/images/v3.5/bulk.png" width="48%" alt="批量选择（模拟数据）"><img src="docs/images/v3.5/recycle.png" width="48%" alt="回收站批量恢复（模拟数据）"></p>
-
-桥接器不设单轮执行时限。监看页关闭后本机服务继续运行。聊天附件需要发起端能读取并明确传入。未选中的私人对话不会同步。
-
-[安装与项目授权](docs/setup.md) · [双向共享指南](docs/sharing.md) · [使用手册与指令示例](docs/usage.md) · [故障排查](docs/troubleshooting.md) · [后端与接口](#后端与接口)
-
-## v3.3.0 协作演示
-
-![三方讨论与等待人工验收](docs/images/v3.3/acceptance.png)
-*真实 v3.3.0 界面，使用模拟任务数据。*
-
-![30 秒功能演示](docs/images/v3.3/workflow-tour.gif)
-*模拟任务的界面操作演示，非模型实时运行录像。*
-
-## 页面展示
-
-**三方讨论与人工验收 · 浅色主题**
-
-在这个计算器示例中，Antigravity 派单后，你在底部聊天框补充了手机端的测试要求。Codex 回报结果，Antigravity 复核后询问你是否满意。此时任务仍显示 **等你确认**，你可以继续提意见，也可以点击 **确认验收**。
-
-![三方交流记录，包含用户头像、手机端测试反馈、底部聊天框、确认验收和发送按钮](docs/images/discussion.png)
-
-[查看聊天框操作说明](#加入讨论和确认验收) · [查看桌面端宽屏截图](docs/images/desktop-discussion.png) · [品牌图标 SVG](monitor/brand.svg) · [Windows ICO](monitor/brand.ico)
-
-**执行事件 · 深色主题**
-
-切换到右侧「执行」可查看文件变更、测试起止时间和退出码。聊天框仍在底部，你可以对照测试结果直接追问。
-
-![深色执行时间线，展示桌面和移动端测试耗时，以及底部聊天框](docs/images/events-discussion.png)
-
-## 完整安装：网页 + 桌面 App
-
-首次使用推荐完整安装。Windows 机器需提前装好 PowerShell 7、Node.js 24+、Codex CLI、Antigravity（双向委派还需 agy.exe），在自己的账号中登录两边软件；桌面 App 需要 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。至少有一个可写的非系统 NTFS 固定盘。
-
-1. 下载[最新正式版 ZIP](https://github.com/XiaoMa-77/codex-bridges/releases/latest)，完整解压到非系统盘的新目录。升级时请先等现有任务完成，安装向导中重新选择所有需要保留授权的项目目录。
-2. 在解压后的仓库根目录运行：
-
-    .\Install-Full.cmd
-
-3. 安装向导选择允许访问的项目目录，确认安装。完成后从桌面快捷方式打开 AgentBridge One，或双击 Open-Monitor.cmd 打开浏览器监看。
-4. 重新打开 Antigravity 和 Codex 会话，分别使用 /codex_bridges 与 $codex-bridges 测试。分别调用 `codex_recent` 和 `agy_recent` 检查双向连接，返回空列表也正常；这一步无须消耗模型额度。确认桌面快捷方式和 `Open-Monitor.cmd` 均能打开监看界面。
-
-网页和桌面端共享同一个本机任务数据库，同时打开也不会重复执行任务。若只要网页，仍可运行 Install.cmd；若只为已有桥接补装 App，则运行 Install-Desktop.cmd。
-
-## Windows 独立桌面端
-
-安装基础桥接后，双击 [Install-Desktop.cmd](Install-Desktop.cmd)。安装器生成独立的 CodexBridges.exe 和带正式图标的桌面快捷方式；程序、缓存和下载文件位于非系统盘安装目录。
-
-桌面端使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) 直接复用网页的同一套资源与任务数据库，而不是重写页面。支持窗口缩放、高 DPI、深浅主题、实时交流记录、附件卡片、光标拖尾、聚光和一键关闭特效。关闭窗口不会停止模型任务；监看连接断开时会尝试重新连接。
-
-[桌面端安装及验证说明](desktop-host/README.md)。
-
-**独立桌面端实测（早期演示任务，宽屏布局）**
-
-![Windows 桌面端同时显示三方讨论、底部聊天框、执行时间线和等待用户确认的验收请求](docs/images/desktop-discussion.png)
+从 Codex 发起时，在当前项目里选择技能并输入 `$codex-bridges 让 Antigravity 只读提取 README.md 的第一个标题，你再核对原文，等我验收。`
 
 ## 第一次使用 Antigravity 派单
 
@@ -139,7 +69,7 @@
 /codex_bridges 请让 Codex 只读提取当前项目 README.md 的第一个一级标题。你再独立读取原文件核对，提交复核意见并等我确认，告诉我标题和核对结果。不要修改文件。
 ```
 
-这一步会使用 Codex 模型。预期看到 `codex_send`、必要时的 `codex_wait` 和最后的 `codex_review`。`completed` 表示这一轮执行结束，**`completed` 和 `accept` 同时出现才表示执行结束且验收通过**。
+首次派单先到工作台确认角色与模型。这一步会使用模型额度。预期看到 `codex_send`、必要时的 `codex_wait` 和最后的 `codex_review`。`completed` 表示这一轮执行结束，**`completed` 和 `accept` 同时出现才表示执行结束且验收通过**。
 
 ### 3. 决定下一条消息由谁处理
 
@@ -157,7 +87,7 @@
 
 **继续讨论**　输入修改意见后，「确认验收」会变灰。点击「发送」即可继续同一会话，原来的验收请求随即失效。
 
-![深色聊天框特写，输入横屏测试要求后，确认验收变灰，发送按钮可用](docs/images/composer.png)
+![输入修改意见后，确认验收变灰，发送按钮可用](docs/images/composer.png)
 
 **通过本轮**　收到验收请求后，点击「确认验收」，或在桥接聊天框单独输入「行」「可以了」「验收通过」等明确答复。输入这些答复时，按钮会显示「发送并验收」。确认仅对当前轮生效，未回复时不会自动通过。
 
@@ -187,9 +117,15 @@
 - [添加第二个项目，保留原有授权](docs/setup.md#调整允许的项目目录)
 - [排查命令不显示、目录不允许、额度耗尽、连接中断](docs/troubleshooting.md)
 
+## 科研工具与文件
+
+点击项目标题旁的「科研工具」查看实验复现记录、对比各轮验收证据、补录随机种子和检查点，或导出讨论纪要。断点续作依赖项目脚本和实际保存的权重，无法恢复进程内存。
+
+[讨论、定时任务与版本恢复](docs/room.md) · [共享资料、附件和读取证据](docs/sharing.md)。助手只获得通过桥接提供的上下文和授权资料，完整私人聊天不会自动互传。监看服务只监听本机地址。请勿分享带令牌的链接、任务数据库或客户端配置。
+
 ## 后端与接口
 
-![AgentBridge One 系统架构：双向任务派发、原生执行、任务档案和网页与桌面端统一监看](docs/images/architecture.png)
+![Agent One 双向派单、人工验收和统一监看](docs/images/architecture.svg)
 
 [查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](monitor/LICENSE-lobe-icons.txt)。
 
@@ -206,23 +142,8 @@
 | `codex_interrupt` | 请求停止当前执行器管理的任务，随后用 `codex_wait` 确认终态。 |
 | `codex_review` | 提交 `taskId`、`decision` 和 `evidence`。`revise` 还需要 `feedback`，会自动返回新的返工任务。 |
 
-在仓库根目录运行以下命令。Node 离线测试覆盖双向协议、模型、验收、回收站、数据一致性和安装器前端资产清单。Playwright 使用真实浏览器、合成会话和临时环回服务验证响应式布局、主题切换、键盘选择、角色保存、批量恢复、验收与科研工具，不消耗模型额度。
+## 开发与许可
 
-```powershell
-node --test
-python -m pip install playwright
-python -m playwright install chromium
-python test/ui-browser.py
-```
+请通过 Git 克隆获取[自动化测试和运行说明](CONTRIBUTING.md)。Windows 部署包和已安装程序不包含测试、模拟会话或 CI 文件。SHA-256 用于核对文件完整性，本机编译的 Windows 程序没有代码签名。
 
-测试源码：[Node 测试](test/) · [浏览器测试](test/ui-browser.py) · [合成数据服务](scripts/ui-fixture.mjs) · [CI 流程](.github/workflows/ci.yml)。正常安装使用不要求 Playwright。
-
-### 监看动效
-
-支持跟随光标的卡片聚光、短暂拖尾、按钮点击光环；右上角星形按钮可关闭装饰效果，遵循系统减少动态效果设置。拖尾只在移动时绘制，固定池复用，不持续占用刷新循环。默认非系统 NTFS 盘安装与存储，详见[安装说明](docs/setup.md)。
-
-## 开源与社区
-
-本项目按 [MIT License](LICENSE) 开源。欢迎通过 [Issue](https://github.com/XiaoMa-77/codex-bridges/issues) 反馈问题或提出功能建议。
-
-[贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全政策](SECURITY.md) · [更新日志](CHANGELOG.md)。安全报告和截图请勿包含账号凭据或真实任务资料，桌面 App 不宣称经过商业代码签名。
+[MIT 许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md) · [安全政策](SECURITY.md) · [行为准则](CODE_OF_CONDUCT.md)

@@ -8,11 +8,13 @@
 
 ### 完整安装（网页 + 桌面 App）
 
-从[最新正式 Release](https://github.com/XiaoMa-77/codex-bridges/releases/latest) 下载版本 ZIP 并完整解压，双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和 AgentBridge One 桌面快捷方式安装。原命令、安装目录及 MCP 名称不变。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
+从[最新正式 Release](https://github.com/XiaoMa-77/Agent-One/releases/latest) 下载名称含 `Windows` 的 ZIP 并完整解压，双击 Install-Full.cmd，按提示授权项目路径，完成桥接、网页监看、Windows App 和 Agent One 桌面快捷方式安装。原命令、安装目录及 MCP 名称不变。桌面依赖 WebView2 Runtime 与 .NET Framework 4.8。Install.cmd 仅安装桥接，Install-Desktop.cmd 用于单独补装。完整安装器不修改系统执行策略，只在本次启动的 PowerShell 进程内使用 Bypass。
 
 ### 使用安装向导
 
 完整解压 ZIP，双击根目录的 `Install-Full.cmd`（仅需网页监看时使用 `Install.cmd`）。把已有的项目文件夹逐个拖进窗口，每个路径按一次回车，最后空行回车。按提示指定 `codex.exe` 或回车自动查找，选择派单时是否打开监看页。核对授权目录后输入 `y` 确认。安装成功后在 Antigravity 新建会话，按[首页步骤](../README.zh-CN.md#第一次使用-antigravity-派单)检查连接，无需重复运行下面的安装命令。
+
+使用自定义 `-ConfigPath` 时，请从安装目录的 `bridge` 文件夹运行 `Open-Monitor.cmd`。解压目录的启动器读取默认 Antigravity 配置，并打开它所注册的安装版本。
 
 ### 使用命令行
 
@@ -42,8 +44,8 @@ Get-Command codex.exe -All
 有仓库访问权限时，可用 Git 克隆，也可以解压下载的仓库并在根目录打开 PowerShell 7。
 
 ```powershell
-git clone https://github.com/XiaoMa-77/codex-bridges.git
-Set-Location .\codex-bridges
+git clone https://github.com/XiaoMa-77/Agent-One.git
+Set-Location .\Agent-One
 ```
 
 把 `D:\Projects\Demo` 换成**已经存在**的目标项目目录。只需要一个项目时，授权对应文件夹即可。子目录也会被允许。
@@ -106,4 +108,4 @@ $all = @(($roots + $newProject) | Select-Object -Unique)
 
 本机数据库会保存派单内容、验收条件、补充指令、Codex 阶段反馈和结果、操作摘要及验收证据。Codex 的原生会话另行保存。模型调用仍通过各自配置的提供方进行。请勿在任务中粘贴密钥，也不要上传状态目录、监看会话文件、配置或未经脱敏的日志。
 
-默认安装目录为非系统 NTFS 固定磁盘上的 CodexBridges\<用户名>（优先选择源码所在盘），也可用 -InstallRoot 指定专用目录。旧版本升级时先退出桥接客户端并确认任务均已结束；安装器复制原状态目录，核验新任务历史后再清理原目录。客户端必要的 MCP 注册和 Skill 文件仍位于各客户端自身配置目录。
+默认安装目录为非系统 NTFS 固定磁盘上的 `CodexBridges\<用户名>`（优先选择源码所在盘），也可用 `-InstallRoot` 指定专用目录。没有可用的非系统盘时会停止安装。任务、附件、成果归档、桌面缓存和 App 下载分别位于该目录下的 `state`、`desktop-profile` 和 `downloads`。浏览器另存文件时由浏览器决定下载位置，建议选择非系统盘。旧版本升级时先退出桥接客户端并确认任务均已结束；安装器复制原状态目录，核验新任务历史后再清理原目录。客户端必要的 MCP 注册和 Skill 文件仍位于各客户端自身配置目录。

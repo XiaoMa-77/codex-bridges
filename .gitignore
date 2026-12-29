@@ -13,6 +13,7 @@ config.json
 .DS_Store
 Thumbs.db
 monitor-*.json
+monitor-build.txt
 auto-monitor.flag
 reverse.flag
 __pycache__/

@@ -17,7 +17,7 @@ const ModelPicker=(()=>{
     const worker=$('modelWorker'),roles={},savedModels=data.models==='pending'?null:data.models;
     const before=data.nextWorker||round.worker;
     openWasChoosing=editing;
-    worker.disabled=false;
+    worker.disabled=$('swapRole').disabled=false;
     worker.value=editing?'codex':before;
     worker.onchange=()=>{
       for(const [agent,node] of Object.entries(roles)){
@@ -76,7 +76,14 @@ const ModelPicker=(()=>{
           model.replaceChildren(new Option('请选择模型',''),new Option('沿用本机 CLI 默认值','default'));
           for(const m of options)model.add(new Option(m.name,m.id));
           model.disabled=false;
-          if(list.unavailable)model.replaceChildren(new Option('未连接 CLI · 沿用默认','default'));
+          if(list.unavailable){
+            model.replaceChildren(new Option('未连接 CLI · 沿用默认','default'));
+            model.disabled=worker.disabled=$('swapRole').disabled=true;
+            if(worker.value===agent){
+              worker.value=agent==='codex'?'antigravity':'codex';
+              worker.onchange();
+            }
+          }
           if(saved){
             const savedOption=options.find(m=>m.id===saved.model||m.variants?.[saved.effort]===saved.model);
             if(savedOption&&(!saved.effort||savedOption.efforts.includes(saved.effort)))model.value=savedOption.id;

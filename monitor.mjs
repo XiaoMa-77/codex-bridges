@@ -18,7 +18,7 @@ import { deleted, cleanExpired, openStore, participate, reviewState, settleDeliv
 
 const getPaused=(db,row)=>db.prepare('SELECT paused FROM rooms WHERE id=?').get(row.conversation_id)?.paused;
 const digest = text => createHash('sha256').update(text).digest('hex');
-const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','one.css','theme-init.js','select-ui.js','models.js','view.js','room.css','room.js','research.js','research.css','../models.mjs','../app-server.mjs','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
+const build = digest(Buffer.concat([readFileSync(import.meta.filename), ...['index.html','style.css','one.css','theme-init.js','select-ui.js','models.js','view.js','room.css','room.js','research.js','research.css','../models.mjs','../app-server.mjs','../research.mjs','../notebook.mjs','../forum.mjs','../versions.mjs','../recycle.mjs','brand.svg','brand.ico','codex.svg','antigravity.svg','../supervision.mjs','../store.mjs'].map(file=>readFileSync(join(import.meta.dirname,'monitor',file)))]));
 const read = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const canonical = p => {
   let out = p;
@@ -63,7 +63,9 @@ export function snapshot(db, roots, requested, search='') {
       reviewing:!!row.reviewer_pid && !row.proposal && !row.decision, created:row.created ?? row.updated});
   }
   for(const task of tasks)task.title=titles.get(task.conversation);
-  const selected = tasks.find(t=>t.id===requested) ?? tasks.find(t=>t.status==='running'&&!t.room?.archived) ?? tasks.find(t=>!t.room?.archived) ?? tasks[0];
+  // A tab can still be pinned to a previous round when another window resumes it.
+  const requestedRoom=tasks.find(t=>t.id===requested)?.conversation;
+  const selected = tasks.find(t=>t.conversation===requestedRoom) ?? tasks.find(t=>t.status==='running'&&!t.room?.archived) ?? tasks.find(t=>!t.room?.archived) ?? tasks[0];
   const hidden=trash.size?{trash:[...trash.values()].sort((a,b)=>b.at-a.at)}:{};
   if (!selected) return { tasks, rounds:[],...hidden };
   const hasLog = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get();
@@ -387,4 +389,7 @@ async function launch() {
   }
 }
 
-if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await launch();
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  if(process.argv.includes('--print-build')) console.log(build);
+  else await launch();
+}

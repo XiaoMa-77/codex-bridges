@@ -1,5 +1,12 @@
 # Changelog / 更新日志
 
+## v3.7.0 — 2026-12-29
+
+- 网页、桌面窗口、快捷方式和仓库统一使用 Agent One，保留技能命令、可执行文件名与原安装目录。
+- 两个入口使用已安装的同一工作台，桌面端在连接时检查服务版本。右侧按任务进度、验收条件、协作模型和运行耗时排列，当前步骤单独显示动态进度。
+- 发送前检查空提及、暂停状态及附件，补充指令发往实际负责该任务的执行器。本轮模型记录与下一轮选择分开显示。
+- 发布包只包含安装和使用所需文件、文档与许可信息。自动化测试及合成会话服务保留在 Git 和 CI 中。
+
 ## v3.6.0 — 2026-12-27
 
 - 产品正式更名为 AgentBridge One，保留原水晶蓝图标、MCP 名称、技能入口和历史数据库。新版桌面快捷方式为 AgentBridge One。
@@ -74,4 +81,4 @@
 
 - 更新实时监看 UI、Windows 安装向导和验收闭环。
 
-完整历史见 [GitHub Releases](https://github.com/XiaoMa-77/codex-bridges/releases)。
+完整历史见 [GitHub Releases](https://github.com/XiaoMa-77/Agent-One/releases)。

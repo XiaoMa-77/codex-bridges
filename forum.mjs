@@ -1,4 +1,4 @@
-import {readModels} from './models.mjs';
+import {readModels,roundModels} from './models.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -130,9 +130,9 @@ export async function consultNext(db,settings,allowed,review){
   for(const item of list){
     const row=db.prepare('SELECT * FROM tasks WHERE id=?').get(item.task);
     if(!row||!allowed(row.project))continue;
-    const models=readModels(db,row.conversation_id);
-    if(models==='pending')continue;
     const planning=item.planning===1;
+    const models=planning?roundModels(db,row):readModels(db,row.conversation_id);
+    if(models==='pending')continue;
     const finish=(status,error)=>{
       if(!db.prepare("UPDATE consultations SET stage=?,activity=NULL WHERE id=? AND stage='working'").run(status,item.id).changes)return;
       if(error)note(db,row,'consultError',error);

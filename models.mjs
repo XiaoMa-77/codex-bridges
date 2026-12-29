@@ -112,6 +112,7 @@ export function confirmModels(db,row,pair,worker){
   const result=db.prepare("UPDATE rooms SET models=? WHERE id=? AND models='pending' AND NOT EXISTS(SELECT 1 FROM session_meta WHERE id=rooms.id AND deleted_at IS NOT NULL) AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND (status='running' OR decision='branch'))")
     .run(JSON.stringify(pair),row.conversation_id,row.id);
   if(!result.changes)throw Error('会话状态已变化或已在其他窗口确认。请刷新查看。');
+  db.prepare('UPDATE tasks SET model_choices=? WHERE id=?').run(JSON.stringify(pair),row.id);
   if(worker!==undefined){
     // Keep the ingress route stable: the queued job still lives in that daemon.
     const changed=db.prepare("UPDATE tasks SET transport=coalesce(transport,worker),worker=? WHERE id=? AND launching IS NULL AND (status='running' OR decision='branch')").run(worker,row.id);
@@ -154,7 +155,7 @@ export function switchWorker(db,row,worker,expected,pair,expectedModels){
     if(pair!==undefined){
       if(JSON.stringify(expectedModels)!==JSON.stringify(current))throw Error('模型设置已在其他窗口变化，请刷新。');
       // Preserve the choices of previous rounds, including the active worker and its eventual reviewer.
-      db.prepare("UPDATE tasks SET model_choices=? WHERE conversation_id=? AND model_choices IS NULL AND (launching IS NOT NULL OR status<>'running')").run(JSON.stringify(current),row.conversation_id);
+      db.prepare("UPDATE tasks SET model_choices=? WHERE conversation_id=? AND model_choices IS NULL").run(JSON.stringify(current),row.conversation_id);
       db.prepare('INSERT INTO rooms(id,models) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET models=excluded.models').run(row.conversation_id,JSON.stringify(pair));
       if(JSON.stringify(pair)!==JSON.stringify(current)){
         const describe=agent=>pair[agent]?pair[agent].model+' / '+(pair[agent].effort||'随 CLI'):'CLI 默认';

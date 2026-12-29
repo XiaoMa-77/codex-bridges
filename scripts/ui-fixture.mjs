@@ -11,7 +11,7 @@ const db=openStore(state);
 const now=Date.now();
 const pair={codex:{model:'gpt-6.3-astra',effort:'high'},antigravity:{model:'gemini-4-neon',effort:'high',embedded:true}};
 const specs=[
-  {title:'导航实验复现与结果复核',folder:'Navigation-Research',status:'completed',age:4,assignment:'请复核新一轮导航实验。确认评估协议一致、统计结果可复现，并给出是否进入全量实验的建议。',criteria:'1. 检查评估协议与采样配置一致性。\n2. 核对每轮实验的 SR / SPL 统计。\n3. 输出独立复核结论，不修改实验结果。\n4. 全程只读。'},
+  {title:'导航实验复现与结果复核',folder:'Navigation-Research',status:'completed',age:4,assignment:'请复核新一轮导航实验。确认评估协议一致、统计结果可复现，并给出是否进入全量实验的建议。',criteria:'1. 检查评估协议与采样配置一致性。\n2. 核对每轮实验的 SR / SPL 统计。\n3. 输出独立复核结论，不修改实验结果。\n4. 全程只读。\n5. Produces a publication-grade figure with readable labels and a clear hierarchy.\n6. Panel B: Show each stage with clear visual alignment and detailed annotations.\n7. Visually inspect rendered figures before delivery.'},
   {title:'模型选择与角色切换',folder:'Collaboration',status:'completed',decision:'accept',age:35,assignment:'验证双方模型与思考强度能独立切换。'},
   {title:'科研数据整理',folder:'Dataset',status:'completed',decision:'accept',age:66,assignment:'整理实验明细与汇总统计。'},
   {title:'界面布局与响应式检查',folder:'Workspace-UI',status:'completed',decision:'accept',age:98,assignment:'核对宽屏、笔记本与手机端界面布局。'},
@@ -27,12 +27,13 @@ for(const [index,s] of specs.entries()){
  const created=now-s.age*60000,finished=created+Math.min(90000,s.age*30000);
  const result=index===0?'**复核完成：可以先进入 200 集验证。**\n\n已核对三个实验配置。使用相同的场景、目标序列和评价标准，能够确保对照公平。\n\n- 运行记录完整，异常退出可追溯。\n- 建议保留固定采样列表，完成后再比较 SR 与 SPL。\n- 实验结果需要单独记录，不覆盖原始数据。':'已完成检查，详细记录已保存。';
  const activity=[{id:'read',type:'commandExecution',label:'检查实验配置',startedAt:created+1200,endedAt:created+6500,durationMs:5300,exitCode:0,status:'completed'},{id:'test',type:'commandExecution',label:'验证结果统计',startedAt:created+10000,endedAt:created+27000,durationMs:17000,exitCode:0,status:'completed'}];
- const proposal=index===0?JSON.stringify({id:randomUUID(),kind:'ready',evidence:'已独立复核统计口径与运行记录。三个验收条件均满足，建议确认后开始下一阶段。',at:finished+8000}):null;
+ const proposal=index===0?JSON.stringify({id:randomUUID(),kind:'ready',evidence:'已独立复核统计口径与运行记录。验收条件均满足，建议确认后开始下一阶段。',at:finished+8000}):null;
  db.prepare('UPDATE tasks SET created=?,updated=?,launching=?,started=?,first_output=?,finished=?,status=?,phase=?,result=?,error=?,proposal=?,decision=?,reviewed=?,model=?,effort=?,model_choices=?,activity=? WHERE id=?').run(created,finished,created+200,created+1100,created+5000,finished,s.status,'finished',result,s.status==='interrupted'?'用户暂停，等待续作。':null,proposal,s.decision||null,s.decision?finished+18000:null,pair.codex.model,'high',JSON.stringify(pair),JSON.stringify(activity),id);
  db.prepare('INSERT INTO session_meta(id,title) VALUES(?,?)').run(id,s.title);
  db.prepare('INSERT INTO rooms(id,models,next_worker,pinned) VALUES(?,?,?,?)').run(id,JSON.stringify(pair),'codex',index===0?1:0);
  if(index===0){
   featured=id;
+  db.prepare('UPDATE tasks SET native_thread=? WHERE id=?').run(randomUUID(),id);
   db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,'progress','已读取实验配置和汇总记录，正在对照评估条件。',created+5600);
   db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,'user','请重点检查各组的评估口径是否一致，暂时不要修改代码。',created+9000);
   db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,'progress','已确认配置一致，正在逐项核对统计。',created+17000);

@@ -1,6 +1,6 @@
 # Code of Conduct / 社区行为准则
 
-我们希望 AgentBridge One 的参与者在尊重、开放、务实的环境中交流。
+我们希望 Agent One 的参与者在尊重、开放、务实的环境中交流。
 
 ## 期望行为
 

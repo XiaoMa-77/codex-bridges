@@ -523,3 +523,48 @@ test('after role swap a new UI instruction continues the already accepted origin
     assert.equal(row(task.taskId).proposal,null);
   }finally{db.close();}
 });
+
+test('changing next-round settings while awaiting approval preserves planning and execution choices',async t=>{
+  const {root,state,call}=client(t,false,false,false,true);
+  const {configure,consultNext}=await import('../forum.mjs');
+  const task=await call('codex_send',{projectDir:root,prompt:'choice probe',workflow:'plan',criteria:'ok',waitSeconds:0});
+  const db=openStore(state);
+  const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(task.taskId);
+  try{
+    const original=validatePair(catalog,choice);
+    confirmModels(db,row(),original,'antigravity');
+    const next=validatePair(catalog,{...choice,antigravity:{model:'neon',effort:'low'}});
+    switchWorker(db,row(),'codex','antigravity',next,original);
+    const calls={};
+    await consultNext(db,{state},()=>true,async opts=>{
+      calls[opts.assistant]=opts.choice;
+      return 'reviewed';
+    });
+    assert.deepEqual(calls,original);
+    assert.equal(row().gate,'approve');
+    configure(db,row(),{field:'gate',value:'approve',sequence:db.prepare('SELECT max(rowid) n FROM messages').get().n});
+    const result=await call('codex_wait',{taskId:task.taskId,watch:false,waitSeconds:6});
+    assert.equal(result.model,'neon-xhigh');
+    const ui=snapshot(db,[root],task.taskId);
+    assert.deepEqual(ui.rounds.at(-1).roundModels,original);
+    assert.deepEqual(ui.models,next);
+    assert.equal(ui.nextWorker,'codex');
+  }finally{db.close();}
+});
+
+test('a tab still on the interrupted round can choose models for the resumed round',async t=>{
+  const {root,state,call}=client(t,false,false,false,true);
+  const first=await call('codex_send',{projectDir:root,prompt:'choice probe',criteria:'ok',waitSeconds:0});
+  const db=openStore(state);
+  try{
+    await call('codex_interrupt',{taskId:first.taskId});
+    const inboxId=participate(db,first.taskId,{action:'resume',text:'continue work'});
+    const resumed=await call('codex_steer',{taskId:first.taskId,inboxId});
+    assert.equal(resumed.conversationId,first.conversationId);
+    const ui=snapshot(db,[root],first.taskId);
+    assert.equal(ui.rounds.at(-1).id,resumed.taskId);
+    assert.equal(ui.rounds[0].choosing,false);
+    assert.equal(ui.rounds.at(-1).choosing,true);
+    assert.equal(ui.rounds.at(-1).launching,null);
+  }finally{db.close();}
+});

@@ -572,7 +572,11 @@ function drawTimings(round,now){
   const startEnd=started || (phase==='starting'?end:null);
   const values=[duration(created,end),duration(created,queueEnd),duration(launching,startEnd),
     duration(started,firstOutput),duration(started,end),round.review==='pending'?'待复核':duration(finished,reviewed||(round.review==='awaiting_user'?now:null))];
-  $('timings').classList.toggle('running',round.status==='running');
+  const live=round.status==='running'&&!!created;
+  const secs=live?Math.max(0,Math.floor((now-created)/1000)):0;
+  const time=live?(secs>=60?Math.floor(secs/60)+' 分 ':'')+(secs%60)+' 秒':values[0];
+  setText($('stepElapsed'),(live?'已运行 ':'用时 ')+time);
+  $('timings').classList.toggle('running',live);
   values.forEach((value,index)=>setText(metrics[index],value));
   const track=$('track');
   function position(time){
@@ -648,54 +652,129 @@ function metaFields(container,labels){
   });
 }
 function roleFields(container){
-  container.classList.add('roleFacts');
-  return metaFields(container,['指挥方','指挥方思考强度','执行方','执行方思考强度']);
+  return ['指挥','执行'].map(role=>{
+    const row=el('div','agentFact'),title=el('dt'),name=el('strong'),model=el('dd','modelName'),effort=el('dd','effort');
+    title.append(name,el('span','',role));
+    row.append(title,model,effort);
+    container.append(row);
+    return {row,name,model,effort};
+  });
 }
 const nextMeta=roleFields($('nextSettings').querySelector('dl'));
-const metaNodes=[...roleFields($('roundMeta')),...metaFields($('roundExtra'),['文件权限','会话轮次','派单时间','结束时间'])];
+const currentMeta=roleFields($('roundMeta'));
+const metaNodes=metaFields($('roundExtra'),['文件权限','会话轮次','派单时间','结束时间']);
+const switches=document.querySelectorAll('.roundSwitch button');
+function displayModels(next){
+  $('metadata').classList.toggle('upcoming',next);
+  $('nextSettings').hidden=!next;
+  $('roundMeta').hidden=next;
+  switches.forEach((button,i)=>pressed(button,!!i===next));
+}
+switches.forEach((button,i)=>button.onclick=()=>displayModels(!!i));
+$('editNext').onclick=()=>$('modelBtn').click();
+const strengthLabels={none:'关闭',minimal:'最低',low:'低',medium:'中',high:'高',xhigh:'超高',max:'最大',ultra:'极高',persistent:'持续'};
+function showModel(field,agent,model,effort,source){
+  field.row.dataset.agent=agent;
+  setText(field.name,agentName(agent));
+  setText(field.model,model);
+  field.model.title=source?model+' · '+source:model;
+  setText(field.effort,strengthLabels[effort]||effort);
+  field.effort.title='思考强度 · '+effort;
+}
 const agentName=agent=>agent==='codex'?'Codex':'Antigravity';
 const commander=agent=>agent==='codex'?'antigravity':'codex';
 function selectedModel(agent,choice,missing='CLI 默认'){return agentName(agent)+' · '+(choice?.model||missing);}
 function setFact(node,value){setText(node,value);node.title=String(value);}
 
 const hints={awaiting_user:'只有你能确认验收。补充意见后将继续讨论。',pending:'执行方已交付，等待指挥方核验。',blocked:'验收遇到阻碍，请查看反馈。',untracked:'早期任务没有验收记录。',incomplete:'本轮未完成，请检查执行事件和错误。'};
+let detailRoundId;
+const stepCount=$('stepCount');
+const inspector=$('inspector');
+let stepsOverride;
+function syncSteps(){
+  const actionVisible=!$('resumeBtn').hidden||!$('requestReview').hidden;
+  const open=stepsOverride??(innerWidth<=760||inspector.clientHeight>=(actionVisible?960:850));
+  stepCount.setAttribute('aria-expanded',String(open));
+  $('steps').inert=stepCount.hidden||!open;
+}
+new ResizeObserver(syncSteps).observe(inspector);
+stepCount.onclick=()=>{
+  stepsOverride=stepCount.getAttribute('aria-expanded')!=='true';
+  syncSteps();
+};
 function showDetails(round){
+  if(detailRoundId!==round.id){
+    detailRoundId=round.id;
+    stepsOverride=undefined;
+    displayModels(!!round.choosing);
+    $('inspector').scrollTop=0;
+    $('criteriaReview').open=false;
+    if(!reduced.matches&&!document.body.classList.contains('effects-off')){
+      for(const [i,panel] of [...$('inspector').querySelectorAll(':scope > section')].entries()){
+        panel.animate([{opacity:0.45,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:320,delay:i*45,easing:'ease-out',fill:'backwards'});
+      }
+    }
+    $('roundExtra').closest('details').open=false;
+  }
   const badge=$('badge');
   badge.className=style(round);
   setText(badge,status(round));
   const worker=round.worker==='antigravity'?'Antigravity':'Codex';
-  $('steps').hidden=round.review==='branch';
-  const steps=[['已派发任务',round.created],[round.started?worker+' 已启动':'启动 '+worker,round.started],
-    [round.status==='completed'?'已返回结果':round.status==='running'?'执行任务':'执行结束',round.finished],
-    [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):needsInput(round)?'等待补充意见':round.review==='awaiting_user'?'等待你的确认':'独立复核',round.reviewed]];
-  const active=round.choosing?-1:round.status==='running'?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
+  stepCount.hidden=round.review==='branch';
+  const room=data.tasks.find(t=>t.id===round.id)?.room;
+  const running=round.status==='running',reviewing=round.reviewing&&round.review==='pending';
+  const stopped=['failed','interrupted'].includes(round.status);
+  const wait=round.choosing?'待选模型':room?.paused?'已暂停':round.phase==='queued'&&!round.gate?'排队中':({authorize:'待授权',approve:'待确认',retry:'待重试',review:'待授权'})[round.gate];
+  const stage=running?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
+  const spin=!wait&&(running||reviewing);
+  const steps=[['已派发任务',round.created],
+    [round.started?worker+' 已启动':round.gate==='planning'?'正在讨论方案':'启动 '+worker,round.started],
+    [round.status==='completed'?'已返回结果':running?'执行与反馈':'执行结束',round.finished],
+    [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):needsInput(round)?'等待补充意见':round.review==='awaiting_user'?'人工验收':reviewing?'正在独立复核':'独立复核',round.reviewed]];
+  let completed=0;
   steps.forEach(([label,at],index)=>{
     const node=stepNodes[index];
-    const failed=index===2 && ['failed','interrupted'].includes(round.status) || index===3 && round.review==='blocked';
-    node.className='step '+(failed?'failed':index===3 && round.review==='revise'?'pending':at?'ok':index===active?'current':'');
-    setText(node.children[0],failed?'!':at?'✓':'');
+    const failed=index===2&&stopped||index===3&&round.review==='blocked';
+    const state=failed?'failed':index===3&&round.review==='revise'?'pending':at?'ok':index===stage?(spin?'current':'waiting'):'future';
+    if(state==='ok')completed++;
+    // Keep the same spinner running across monitor snapshots.
+    if(node.dataset.state!==state){
+      node.dataset.state=state;
+      node.className='step '+state;
+      if(index===stage)node.setAttribute('aria-current','step');
+      else node.removeAttribute('aria-current');
+    }
+    setText(node.children[0],failed?'×':state==='ok'?'✓':state==='pending'?'↩':'');
     setText(node.children[1],failed?status(round):label);
-    setText(node.children[2],clock(at)||(index===active?(index===3?'待处理':'进行中'):'—'));
-    node.title=at?fullTime(at):'';
+    setText(node.children[2],clock(at)||(index===stage?(wait||(spin?'进行中':round.review==='pending'?'待复核':'待确认')):'—'));
+    node.title=label+(at?' · '+fullTime(at):'');
   });
+  $('state').classList.toggle('inProgress',spin&&stage>=0);
+  setText($('stepLabel'),completed+' / '+steps.length+' 步');
+  $('stepRing').style.strokeDashoffset=String(100-completed/steps.length*100);
+  drawTimings(round,Date.now());
   const legacy=round.review==='pending' && !round.reviewDueAt && round.finished;
   $('requestReview').hidden=!legacy;
-  $('resumeBtn').hidden=!['failed','interrupted'].includes(round.status);
+  $('resumeBtn').hidden=!stopped;
+  syncSteps();
   const hint=round.choosing?'请点击顶部「选择模型」，确认后继续。':round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
     ? (round.reviewing?'正在自动只读复核，完成后仍需你确认。':round.reviewDueAt<=Date.now()?'等待后台只读复核。':'若指挥方未跟进，预计 '+clock(round.reviewDueAt)+' 自动只读复核一次。')
     : needsInput(round)?'复核遇到阻碍，请查看反馈并补充意见。':hints[round.review];
   $('hint').hidden=!hint;
   setText($('hint'),hint||'');
   const next=data.nextWorker||round.worker, nextLead=commander(next), upcoming=data.models==='pending'?null:data.models;
-  [selectedModel(nextLead,upcoming?.[nextLead],round.choosing?'待选择':'CLI 默认'),upcoming?.[nextLead]?.effort||(round.choosing?'待选择':'随 CLI'),
-    selectedModel(next,upcoming?.[next],round.choosing?'待选择':'CLI 默认'),upcoming?.[next]?.effort||(round.choosing?'待选择':'随 CLI')].forEach((value,index)=>setFact(nextMeta[index],value));
+  [nextLead,next].forEach((agent,i)=>{
+    const choice=upcoming?.[agent];
+    showModel(nextMeta[i],agent,choice?.model||(round.choosing?'待选择':'CLI 默认'),choice?.effort||(round.choosing?'待选择':'随 CLI'));
+  });
   const nextChoice=upcoming?.[next],modelChip=$('composerModel');
   setText(modelChip.lastChild,'下一轮 · '+(nextChoice?.model||'CLI 默认')+(nextChoice?.effort?' · '+nextChoice.effort:''));
   modelChip.title='下一轮执行方：'+selectedModel(next,nextChoice)+(nextChoice?.effort?' · '+nextChoice.effort:'')+'；点击调整';
   const lead=commander(round.worker), leadChoice=round.roundModels?.[lead], execChoice=round.roundModels?.[round.worker];
-  [selectedModel(lead,leadChoice,'未记录')+(leadChoice?' · 已选':''),leadChoice?.effort||'未报告',
-    round.model?agentName(round.worker)+' · '+modelDescription(round):selectedModel(round.worker,execChoice,round.status==='running'?'等待启动':'未记录'),
-    round.effort||execChoice?.effort||'未报告',round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
+  showModel(currentMeta[0],lead,leadChoice?.model||(round.choosing?'待选择':'未记录'),leadChoice?.effort||'未报告','本轮所选配置');
+  showModel(currentMeta[1],round.worker,round.model==='Antigravity CLI'?'未报告型号':round.model||execChoice?.model||(round.status==='running'?'等待启动':'未记录'),
+    round.effort||execChoice?.effort||'未报告',modelDescription(round));
+  [round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
     round.created?fullTime(round.created).split('.')[0]:'—',
     round.finished?fullTime(round.finished).split('.')[0]:(round.status==='running'?'进行中':'—')].forEach((value,index)=>setFact(metaNodes[index],value));
   criteria(round);
@@ -724,12 +803,23 @@ function criteria(round){
   container.replaceChildren();
   setText($('criteriaCount'),round.criteria?chunks.length:0);
   $('criteriaCount').hidden=!round.criteria;
+  const more=$('moreCriteria'),limit=3;
+  function showAll(all){
+    more.setAttribute('aria-expanded',String(all));
+    container.classList.toggle('showAll',all);
+    setText(more,all?'收起':'展开全部');
+  }
+  more.hidden=!round.criteria;
+  more.onclick=()=>showAll(!container.classList.contains('showAll'));
+  showAll(false);
   if(!round.criteria){container.append(el('p','blank','未单独指定验收条件'));return;}
   chunks.forEach((lines,index)=>{
     const text=lines.join('\n').replace(/^\s*\d+[.、)]\s*/,'');
-    const title=text.split(/[\n：。；，(（]|:\s/)[0].replace(/[*#`]/g,'').trim();
+    const title=text.split('\n')[0].replace(/[*#`]/g,'').trim();
     const item=el('div','criterion'),button=el('button'),clip=el('div','clip'),body=el('div','markdown');
-    button.append(el('span','index',pad(index+1)),el('b','',title.length>25?title.slice(0,25)+'…':title||'验收要求'));
+    if(index>=limit)item.classList.add('additional');
+    button.append(el('span','index',pad(index+1)),el('b','',title||'验收要求'));
+    button.title=title||'验收要求';
     rich(body,text);
     clip.append(body);
     clip.id='criterion-'+index;
@@ -740,6 +830,7 @@ function criteria(round){
       clip.inert=!open;
     };
     setOpen(!(folded.get(key)??true));
+    if(index>=limit&&!clip.inert)showAll(true);
     button.onclick=()=>{folded.set(key,!clip.inert);setOpen(clip.inert);};
     item.append(button,clip);
     container.append(item);
@@ -792,10 +883,17 @@ function showComposer(round){
   $('approve').hidden=!ready || confirm || stale;
   const sending=Room.busy(round)||round.messages.some(m=>m.kind==='inbox');
   $('approve').disabled=Room.hasFiles(round.id)||stale || posting || sending || !!input.value.trim();
-  $('say').disabled=(confirm && stale) || posting || sending || (!input.value.trim()&&!Room.hasFiles(round.id));
+  const draft=confirm?null:Room.prepareMessage(round);
+  $('say').disabled=posting||sending||(confirm?stale:!draft.text);
   setText($('say').lastChild,confirm?'发送并验收':'发送');
-  setText($('discussionStatus'),$('recipient').value==='@互审 '?'双方独立回答再互审 · 4 次只读调用':Room.busy(round)?'只读讨论中':sending?'投递中':round.reviewing?'只读复核中':stale?'请先核对复核意见':confirm?'发送后将通过本轮验收':round.review==='accept'?'已验收，发送可继续讨论':ready?'等你确认':
-    round.proposal?.kind==='blocked'?'需要你的意见':round.status==='running'?'讨论中':'已返回结果');
+  const hint=draft?.error
+    || ($('recipient').value==='@互审 '&&'双方独立回答再互审 · 4 次只读调用')
+    || (Room.busy(round)&&'只读讨论中') || (sending&&'投递中')
+    || (round.reviewing&&'只读复核中') || (stale&&'请先核对复核意见')
+    || (confirm&&'发送后将通过本轮验收') || (round.review==='accept'&&'已验收，发送可继续讨论')
+    || (ready&&'等你确认') || (round.proposal?.kind==='blocked'&&'需要你的意见')
+    || (round.status==='running'?'讨论中':'已返回结果');
+  setText($('discussionStatus'),hint);
 }
 $('seeReview').onclick=()=>{
   getSelection().removeAllRanges();
@@ -838,15 +936,14 @@ async function submitDiscussion(confirm){
   if(posting || !data)return;
   const round=data.rounds.at(-1);
   if(Room.busy(round))return;
-  let text=input.value.trim();
-  if(Room.hasFiles(round.id)){
-    if(confirm)return;
-    if(!text||/^[@＠](全部|互审|Codex|Antigravity)$/i.test(text))text=(text+' 请检查所附资料并说明依据。').trim();
-  }
-  if(editing!==round.id || (!text && !confirm) || round.messages.some(m=>m.kind==='inbox'))return;
+  if(editing!==round.id||round.messages.some(m=>m.kind==='inbox'))return;
+  const text=input.value.trim();
+  if(confirm&&(text||Room.hasFiles(round.id)))return;
   if(isApproval(round,text))confirm=true;
+  const message=confirm?text:Room.prepareMessage(round).text;
+  if(!confirm&&!message)return;
   if(confirm && !canApprove(round)){toast('请先查看最新复核意见');return;}
-  if(!retry || retry.taskId!==round.id || retry.text!==text)retry={taskId:round.id,text,messageId:crypto.randomUUID()};
+  if(!retry || retry.taskId!==round.id || retry.text!==message)retry={taskId:round.id,text:message,messageId:crypto.randomUUID()};
   posting=true;
   input.readOnly=true;
   showComposer(round);

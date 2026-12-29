@@ -72,6 +72,10 @@ const Room=(()=>{
   }
   function pick(items){
     if(posting||!editing||editing!==current()?.id)return;
+    if(items.some(file=>!file.size))return toast('无法添加空文件，请检查附件内容');
+    if(items.some(({name})=>name.length>160||/[/\\:*?"<>|\x00-\x1f]|^\.|^(?:con|prn|aux|nul|com\d|lpt\d)\./i.test(name)))return toast('请检查附件名称');
+    const formats=$('pick').accept.split(',');
+    if(items.some(file=>!formats.some(ext=>file.name.toLowerCase().endsWith(ext))))return toast('附件格式不支持，请重新选择');
     const list=[...(staged.get(editing)||[]),...items];
     if(list.length>8||list.reduce((n,f)=>n+f.size,0)>24*1024*1024)return toast('最多 8 个文件，合计 24 MB');
     if(new Set(list.map(f=>f.name.toLowerCase())).size!==list.length)return toast('文件重名，请重命名后添加');
@@ -84,6 +88,23 @@ const Room=(()=>{
     const match=input.value.slice(prefix.length).match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
     return {prefix,match};
   }
+  // Both the button and keyboard submission must validate the same draft.
+  function prepareMessage(r){
+    const files=hasFiles(r.id),text=input.value.trim();
+    if(room().paused&&(files||!['暂停','继续'].includes(text))){
+      return {error:'派单已暂停，请先继续协作'};
+    }
+    const {prefix,match}=addressing();
+    const reply=input.value.slice(prefix.length);
+    if(!match&&/^[@＠]/.test(reply))return {error:'请选择有效的接收方'};
+    const question=reply.slice(match?.[0].length||0).trim().replace(/^(?:>[^\n]*(?:\n|$)\s*)+/,'');
+    if(!question&&files){
+      const message=(text+'\n请检查所附资料并说明依据。').trim();
+      return message.length<=input.maxLength?{text:message}:{error:'请缩短消息后再发送'};
+    }
+    if(!question&&text)return {error:match?'请在 @ 对象后填写问题':'请在引用后填写问题'};
+    return {text};
+  }
   function composer(r){
     const list=staged.get(r.id)||[];
     const {match}=addressing();
@@ -92,7 +113,13 @@ const Room=(()=>{
     $('recipient').options[0].textContent=names[r.status==='running'?r.worker:(data.nextWorker||r.worker)]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
     $('recipient').disabled=$('attachFile').disabled=posting;
     AgentSelect.sync($('recipient'));
-    setText($('hold'),room().paused?'继续协作':'暂停派单');
+    const hold=$('hold'),paused=!!room().paused;
+    hold.setAttribute('aria-pressed',String(paused));
+    setText(hold.lastChild,paused?'继续协作':'暂停派单');
+    hold.title=hold.lastChild.textContent;
+    hold.setAttribute('aria-label',hold.title);
+    const trigger=$('recipient-trigger');
+    if(trigger)trigger.dataset.agent=match?who:(r.status==='running'?r.worker:(data.nextWorker||r.worker));
     $('picked').hidden=!list.length;
     $('picked').replaceChildren(...list.map((file,i)=>{
       const b=el('button');b.type='button';b.disabled=posting;
@@ -586,5 +613,5 @@ const Room=(()=>{
     $('pdf').onclick=()=>{$('printLog').textContent=transcript();$('controls').close();window.print();};
     window.addEventListener('beforeprint',()=>{if(current())$('printLog').textContent=transcript();});
   });
-  return {post,download,manage,binCount,drawBatch,batchMode,toggleBatch,include,search,draw,presence,message,attach,composer,hasFiles,busy,files,clear:id=>staged.delete(id)};
+  return {post,download,manage,binCount,drawBatch,batchMode,toggleBatch,include,search,draw,presence,message,attach,composer,prepareMessage,hasFiles,busy,files,clear:id=>staged.delete(id)};
 })();

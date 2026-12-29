@@ -136,7 +136,8 @@ foreach ($module in $modules) {
 }
 if (-not (Test-Path -LiteralPath $InstallRoot)) {
     New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
-    $acl = Get-Acl -LiteralPath $InstallRoot
+    # A new directory may inherit a non-canonical ACL that Windows refuses to edit.
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetAccessRuleProtection($true,$false)
     foreach ($sid in [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18','S-1-5-32-544') {
         $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
@@ -167,7 +168,12 @@ New-Item -ItemType Directory -Path $viewer -Force | Out-Null
 foreach ($asset in 'index.html', 'style.css', 'view.js','room.js','room.css','models.js','research.js','research.css','one.css','theme-init.js','select-ui.js', 'antigravity.svg', 'codex.svg', 'brand.svg', 'brand.ico', 'LICENSE-lobe-icons.txt') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'extract.py') -Destination $installPath
+foreach ($file in 'extract.py','LICENSE','THIRD_PARTY_NOTICES.md') {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $installPath
+}
+$build = & $node (Join-Path $installPath 'monitor.mjs') --print-build
+if ($LASTEXITCODE -or $build -notmatch '^[a-f0-9]{64}$') { throw 'Monitor build check failed.' }
+$build | Set-Content -LiteralPath (Join-Path $installPath 'monitor-build.txt') -Encoding ascii
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Open-Monitor.cmd') -Destination $installPath
 @{ configPath = $ConfigPath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installPath 'monitor-config.json') -Encoding utf8
 $flag = Join-Path $installPath 'auto-monitor.flag'

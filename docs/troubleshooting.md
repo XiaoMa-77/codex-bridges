@@ -53,4 +53,4 @@ foreach ($path in $paths) {
 }
 ```
 
-首次使用前，状态目录可能尚未创建。启动失败时检查 `%LOCALAPPDATA%\AntigravityCodex\state\executor-startup.log`。反馈问题时只提供必要的错误片段、版本和复现步骤，隐藏凭据及个人路径。
+首次使用前，状态目录可能尚未创建。启动失败时检查 `<InstallRoot>\state\executor-startup.log`。反馈问题时只提供必要的错误片段、版本和复现步骤，隐藏凭据及个人路径。

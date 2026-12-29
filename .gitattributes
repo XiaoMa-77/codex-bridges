@@ -1,2 +1,9 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+
+# Developer-only files stay in Git and CI, outside source archives.
+/.github export-ignore
+/test export-ignore
+/scripts export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

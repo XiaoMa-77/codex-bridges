@@ -15,6 +15,10 @@ using System.Collections.Generic;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
+[assembly: System.Reflection.AssemblyTitle("Agent One")]
+[assembly: System.Reflection.AssemblyProduct("Agent One")]
+[assembly: System.Reflection.AssemblyVersion("3.7.0.0")]
+
 internal static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
@@ -90,6 +94,11 @@ internal sealed class MonitorWindow : Form {
             using(var res=await http.GetAsync(s.origin+"/ping")){
                 if(!res.IsSuccessStatusCode)return null;
                 var ping=json.Deserialize<Dictionary<string,object>>(await res.Content.ReadAsStringAsync());
+                // Do not reconnect to an older server after upgrading the shared workbench.
+                string stamp=Path.Combine(root,"bridge","monitor-build.txt");
+                object build;
+                if(File.Exists(stamp) && (!ping.TryGetValue("build",out build) ||
+                    !String.Equals(build as string,File.ReadAllText(stamp).Trim(),StringComparison.Ordinal)))return null;
                 object proof;
                 if(ping.TryGetValue("proof",out proof) && String.Equals(proof as string,Hash(s.token),StringComparison.Ordinal))return s;
             }
@@ -175,11 +184,11 @@ internal sealed class MonitorWindow : Form {
             Directory.CreateDirectory(smoke);
             string result="";
             for(int i=0;i<40;i++){
-                result=await view.CoreWebView2.ExecuteScriptAsync("(function(){return {connected:document.body.classList.contains('connected'),brand:document.querySelector('img.bridge')?.getAttribute('src'),effects:!!document.getElementById('effects'),title:document.title,viewport:[innerWidth,innerHeight]}})()");
+                result=await view.CoreWebView2.ExecuteScriptAsync("(function(){return {connected:document.body.classList.contains('connected'),brand:document.querySelector('img.bridge')?.getAttribute('src'),effects:!!document.getElementById('effects'),title:document.title,workbench:['composer','state','criteria','metadata','timings','modelBtn'].every(id=>!!document.getElementById(id)),viewport:[innerWidth,innerHeight]}})()");
                 if(result.Contains("\"connected\":true")&&result.Contains("brand.svg"))break;
                 await Task.Delay(250);
             }
-            if(!result.Contains("\"connected\":true")||!result.Contains("brand.svg")||!result.Contains("\"effects\":true"))throw new Exception("Monitor UI not initialized: "+result);
+            if(!result.Contains("\"connected\":true")||!result.Contains("brand.svg")||!result.Contains("\"effects\":true")||!result.Contains("\"workbench\":true")||!result.Contains("Agent One"))throw new Exception("Monitor UI not initialized: "+result);
             File.WriteAllText(Path.Combine(smoke,"result.json"),result,Encoding.UTF8);
             using(var stream=File.Create(Path.Combine(smoke,"desktop-preview.png")))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
             ExitCode=0;Close();

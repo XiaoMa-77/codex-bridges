@@ -6,7 +6,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: AgentBridge One 版本或 commit
+      label: Agent One 版本或 commit
     validations:
       required: true
   - type: textarea
