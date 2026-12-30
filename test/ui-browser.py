@@ -71,6 +71,9 @@ def check_team(page):
     loc('#teamBegin').click()
     loc('#teamBrowse').click()
     loc('.folderRow').first.click()
+    # The directory fetch is asynchronous. Wait for the canonical project root before searching.
+    expect(loc('#folderPick')).to_be_enabled(timeout=10000)
+    expect(loc('.folderRow').filter(has_text='Navigation-Research')).to_have_count(1)
     loc('#folderSearch').fill('Navigation')
     loc('.folderRow').filter(has_text='Navigation-Research').click()
     loc('#folderPick').click()
