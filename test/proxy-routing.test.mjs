@@ -10,7 +10,7 @@ import {mkdtempSync,mkdirSync,readFileSync,realpathSync,writeFileSync,rmSync} fr
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 
-const base=resolve(import.meta.dirname,'..');
+const base=resolve(import.meta.dirname,'../src');
 const cur=['models.mjs','notebook.mjs','versions.mjs','forum.mjs','archive.mjs','extract.py','antigravity.mjs','shared.mjs','app-server.mjs','store.mjs','protocol.mjs'];
 const legacy=cur.slice(2);
 const proxy=process.env.AGENT_ONE_PROXY_TEST_PATH||join(base,'desktop-proxy.mjs');

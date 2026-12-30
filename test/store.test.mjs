@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore, reserveTask, propose, participate, recordReview, findRequest, replayReview, reviewState } from '../store.mjs';
-import { checkText, validateWait } from '../protocol.mjs';
+import { openStore, reserveTask, propose, participate, recordReview, findRequest, replayReview, reviewState } from '../src/store.mjs';
+import { checkText, validateWait } from '../src/protocol.mjs';
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'bridge-'));

@@ -1,4 +1,4 @@
-<p align="center"><img src="monitor/brand.svg" width="88" alt="Agent One"></p>
+<p align="center"><img src="src/monitor/brand.svg" width="88" alt="Agent One"></p>
 <h1 align="center">Agent One</h1>
 
 <p align="center">让 Codex 和 Antigravity 在同一个工作台协作。你可以随时加入讨论，最终由你确认验收。</p>
@@ -38,6 +38,13 @@
 | `@分工` 或 `@互审` | 分头分析再汇总，或独立回答、交叉评审再汇总 |
 
 发送后可以继续补充、上传附件、停止任务或断点续作。自动返工默认最多 1 次，可选 0 到 2 次。单助手没有独立复核。并行讨论始终只读，写文件由一位执行方负责。每次调用使用对应账号额度。[查看可直接复制的科研示例和上下文边界](docs/team.md)。
+
+## 仓库结构
+
+- `src/`：桥接、Team、任务存储、模型适配及共享网页（`src/monitor/`）。
+- `desktop-host/`：Windows 桌面壳；`codex-client/` 与 `codex_bridges/`：两端各自的技能。
+- `docs/`：使用说明和截图；`test/` 与 `scripts/`：回归测试及合成样例，不打入发布包。
+- 根目录保留安装入口；已安装的运行路径和用户数据不变。
 
 ## 安装和升级
 
@@ -146,9 +153,9 @@
 
 ![Agent One 双向派单、人工验收和统一监看](docs/images/architecture.svg)
 
-[查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](monitor/LICENSE-lobe-icons.txt)。
+[查看原始 SVG 高清矢量图](docs/images/architecture.svg)。图中 Codex 与 Antigravity 标识使用仓库已有的图标资源，许可见 [图标许可](src/monitor/LICENSE-lobe-icons.txt)。
 
-[技能](codex_bridges/SKILL.md)描述分工，[选择检查](selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](bridge.mjs)，派单时再启动或复用 [Codex App Server](app-server.mjs)。[任务存储](store.mjs)保存执行、投递和验收记录。[后台复核](supervision.mjs)处理等待过久的复核请求。[协议定义](protocol.mjs)列出完整参数。
+[技能](codex_bridges/SKILL.md)描述分工，[选择检查](src/selection.mjs)检查当前用户消息。工具发现由 [MCP 代理](src/desktop-proxy.mjs)直接响应。首次工具调用才连接或启动[本机执行器](src/bridge.mjs)，派单时再启动或复用 [Codex App Server](src/app-server.mjs)。[任务存储](src/store.mjs)保存执行、投递和验收记录。[后台复核](src/supervision.mjs)处理等待过久的复核请求。[协议定义](src/protocol.mjs)列出完整参数。
 
 从 Codex 发起时，[Codex 技能](codex-client/codex-bridges/SKILL.md)使用对应的 `agy_` 工具。`agy_steer` 在当前原生轮次结束后续接。两个方向的 `send` 和 `steer` 都支持 `attachments` 和 `context`。
 

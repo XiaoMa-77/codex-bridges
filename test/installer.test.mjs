@@ -1,25 +1,38 @@
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync, existsSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const read = name => readFileSync(join(root, name), 'utf8');
 
 test('Windows installer copies every browser asset referenced by the monitor', () => {
-  const html = read('monitor/index.html');
+  const html = read('src/monitor/index.html');
   const installer = read('install.ps1');
   const copyList = installer.match(/foreach \(\$asset in ([^\r\n]+)\) \{/u)?.[1];
   assert.ok(copyList, 'installer asset manifest missing');
   const copied = new Set([...copyList.matchAll(/'([^']+)'/gu)].map(m=>m[1]));
   for (const [,name] of html.matchAll(/(?:src|href)="\/([^"#?]+)"/gu)) {
-    assert.ok(existsSync(join(root,'monitor',name)), 'source missing: '+name);
+    assert.ok(existsSync(join(root,'src','monitor',name)), 'source missing: '+name);
     assert.ok(copied.has(name), 'installer omits: '+name);
   }
   assert.ok(copied.has('LICENSE-lobe-icons.txt'));
   assert.ok(copied.has('codex.svg'));
   assert.ok(copied.has('antigravity.svg'));
+});
+
+test('installer ships every runtime module from src without copying test fixtures', () => {
+  const installer=read('install.ps1');
+  const declared=installer.match(/\$modules = @\(([^\r\n]+)\)/u)?.[1];
+  assert.ok(declared, 'runtime module manifest missing');
+  const copied=new Set([...declared.matchAll(/'([^']+)'/gu)].map(m=>m[1]).filter(n=>!n.includes('/')));
+  const source=new Set(readdirSync(join(root,'src')).filter(n=>n.endsWith('.mjs')));
+  assert.deepEqual(copied,source);
+  assert.ok(existsSync(join(root,'src','extract.py')));
+  assert.match(installer,/Join-Path \$sourceRoot 'extract\.py'/u);
+  assert.match(installer,/\$sourceRoot = Join-Path \$PSScriptRoot 'src'/u);
+  assert.deepEqual(readdirSync(root).filter(n=>n.endsWith('.mjs')),[]);
 });
 
 test('new desktop shortcut is branded while native executable and MCP commands stay compatible', () => {

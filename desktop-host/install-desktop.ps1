@@ -31,7 +31,7 @@ try{
         [IO.Compression.ZipFileExtensions]::ExtractToFile($item,(Join-Path $stage $item.Name),$false)
     }
 }finally{$zip.Dispose()}
-$icon=Join-Path $PSScriptRoot '..\monitor\brand.ico'
+$icon=Join-Path $PSScriptRoot '..\src\monitor\brand.ico'
 $exe=Join-Path $stage 'CodexBridges.exe'
 & (Join-Path $framework 'csc.exe') /nologo /target:winexe "/platform:$arch" /optimize+ "/out:$exe" "/win32manifest:$PSScriptRoot\app.manifest" "/win32icon:$icon" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll ("/reference:"+(Join-Path $stage 'Microsoft.Web.WebView2.Core.dll')) ("/reference:"+(Join-Path $stage 'Microsoft.Web.WebView2.WinForms.dll')) (Join-Path $PSScriptRoot 'Program.cs')
 if($LASTEXITCODE){throw 'Desktop compilation failed.'}

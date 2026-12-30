@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from '../selection.mjs';
+import { decide } from '../src/selection.mjs';
 
 const bridge = (op, text, args = { prompt: '/codex_bridges from tool' }) => decide({
   toolCall: { name: 'mcp_codex_bridge_codex_' + op, args },

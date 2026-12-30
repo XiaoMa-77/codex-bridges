@@ -129,9 +129,10 @@ $hooks[$gateName] = @{
     })
 }
 
+$sourceRoot = Join-Path $PSScriptRoot 'src'
 $modules = @('team.mjs','models.mjs','notebook.mjs','research.mjs','monitor/models.js','monitor/team.js','monitor/research.js','monitor/theme-init.js','monitor/select-ui.js','recycle.mjs','versions.mjs','forum.mjs','archive.mjs','antigravity.mjs','shared.mjs','supervision.mjs','monitor.mjs', 'monitor/view.js','monitor/room.js', 'selection.mjs', 'app-server.mjs', 'protocol.mjs', 'store.mjs', 'bridge.mjs', 'desktop-proxy.mjs')
 foreach ($module in $modules) {
-    & $node --check (Join-Path $PSScriptRoot $module)
+    & $node --check (Join-Path $sourceRoot $module)
     if ($LASTEXITCODE) { throw "Invalid runtime module $module" }
 }
 if (-not (Test-Path -LiteralPath $InstallRoot)) {
@@ -161,14 +162,15 @@ if ($previous -and $previous.args[0] -eq $oldProxy -and (Test-Path -LiteralPath 
 Write-Output "Bridge home: $InstallRoot"
 New-Item -ItemType Directory -Path $installPath, $skillDir -Force | Out-Null
 foreach ($module in $modules) {
-    if ($module -notlike 'monitor/*') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $module) -Destination $installPath }
+    if ($module -notlike 'monitor/*') { Copy-Item -LiteralPath (Join-Path $sourceRoot $module) -Destination $installPath }
 }
 $viewer = Join-Path $installPath 'monitor'
 New-Item -ItemType Directory -Path $viewer -Force | Out-Null
 foreach ($asset in 'index.html', 'style.css', 'view.js','room.js','room.css','team.css','team.js','models.js','research.js','research.css','one.css','theme-init.js','select-ui.js', 'antigravity.svg', 'codex.svg', 'brand.svg', 'brand.ico', 'LICENSE-lobe-icons.txt') {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "monitor/$asset") -Destination $viewer
+    Copy-Item -LiteralPath (Join-Path $sourceRoot "monitor/$asset") -Destination $viewer
 }
-foreach ($file in 'extract.py','LICENSE','THIRD_PARTY_NOTICES.md') {
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'extract.py') -Destination $installPath
+foreach ($file in 'LICENSE','THIRD_PARTY_NOTICES.md') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $installPath
 }
 $build = & $node (Join-Path $installPath 'monitor.mjs') --print-build

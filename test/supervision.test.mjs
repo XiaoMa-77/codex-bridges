@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,realpathSync,rmSync,writeFileSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openStore,reserveTask,propose,participate,settleDelivery} from '../store.mjs';
-import {history,outputs,share} from '../shared.mjs';
-import {startArchive,archiveOutputs,folder} from '../archive.mjs';
-import {reviewDue} from '../supervision.mjs';
+import {openStore,reserveTask,propose,participate,settleDelivery} from '../src/store.mjs';
+import {history,outputs,share} from '../src/shared.mjs';
+import {startArchive,archiveOutputs,folder} from '../src/archive.mjs';
+import {reviewDue} from '../src/supervision.mjs';
 
 function fixture(t,worker='codex'){
   const dir=realpathSync.native(mkdtempSync(join(tmpdir(),'supervise-')));

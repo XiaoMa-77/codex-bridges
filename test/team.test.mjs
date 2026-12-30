@@ -4,11 +4,11 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openStore,participate,reserveTask,resumeMode} from '../store.mjs';
-import {createTeam,projectFolders,teamProject,newProject} from '../team.mjs';
-import {configure,consultNext,discussion,queueConsult,route,stageFiles,teamMaterial,uploadDir} from '../forum.mjs';
-import {snapshot,serveMonitor} from '../monitor.mjs';
-import {reviewDue} from '../supervision.mjs';
+import {openStore,participate,reserveTask,resumeMode} from '../src/store.mjs';
+import {createTeam,projectFolders,teamProject,newProject} from '../src/team.mjs';
+import {configure,consultNext,discussion,queueConsult,route,stageFiles,teamMaterial,uploadDir} from '../src/forum.mjs';
+import {snapshot,serveMonitor} from '../src/monitor.mjs';
+import {reviewDue} from '../src/supervision.mjs';
 
 async function fixture(t){
   const home=realpathSync.native(mkdtempSync(join(tmpdir(),'agent-one-test-')));

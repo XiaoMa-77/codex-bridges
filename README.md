@@ -1,4 +1,4 @@
-<p align="center"><img src="monitor/brand.svg" width="88" alt="Agent One"></p>
+<p align="center"><img src="src/monitor/brand.svg" width="88" alt="Agent One"></p>
 <h1 align="center">Agent One</h1>
 
 <p align="center">A shared Windows workspace for Codex, Antigravity and you. You decide when a result is ready.</p>
@@ -38,6 +38,13 @@
 | `@分工` or `@互审` | Divide read-only analysis and synthesize the findings, or request independent answers, cross-review and a summary. |
 
 Try `@Team Check the installation steps against this project's README. List missing paths with evidence. Do not edit any files.` You can attach materials, interrupt a run, resume from a saved checkpoint, or send a new request. Automated rework is limited to one retry by default, configurable from zero to two. Parallel analysis is read-only. One worker owns edits. Calls use your signed-in accounts' quotas.
+
+## Repository layout
+
+- `src/`: bridge, Team, storage, model adapters and the shared web UI (`src/monitor/`).
+- `desktop-host/`: Windows desktop wrapper; `codex-client/` and `codex_bridges/`: separate assistant skills.
+- `docs/`: guides and screenshots; `test/` and `scripts/`: regression tests and synthetic fixtures, excluded from release archives.
+- Root installer commands remain stable; installed runtime paths and existing user data are unchanged.
 
 ## Install or upgrade
 

@@ -15,13 +15,13 @@ jobs:
           node-version: '24'
       - name: Syntax check monitor frontend
         run: |
-          node --check monitor/view.js
-          node --check monitor/room.js
-          node --check monitor/research.js
-          node --check monitor/models.js
-          node --check monitor/team.js
-          node --check monitor/theme-init.js
-          node --check monitor/select-ui.js
+          node --check src/monitor/view.js
+          node --check src/monitor/room.js
+          node --check src/monitor/research.js
+          node --check src/monitor/models.js
+          node --check src/monitor/team.js
+          node --check src/monitor/theme-init.js
+          node --check src/monitor/select-ui.js
       - name: Run offline test suite
         run: node --test
       - uses: actions/setup-python@v5

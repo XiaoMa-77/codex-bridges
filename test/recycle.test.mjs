@@ -4,10 +4,10 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,realpathSync,mkdirSync,writeFileSync,existsSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openStore,recordNative,reserveTask,participate,settleDelivery} from '../store.mjs';
-import {manageSession,nativeTargets,previewPurge,purgeSession,removeNative} from '../recycle.mjs';
-import {snapshot} from '../monitor.mjs';
-import {reviewDue} from '../supervision.mjs';
+import {openStore,recordNative,reserveTask,participate,settleDelivery} from '../src/store.mjs';
+import {manageSession,nativeTargets,previewPurge,purgeSession,removeNative} from '../src/recycle.mjs';
+import {snapshot} from '../src/monitor.mjs';
+import {reviewDue} from '../src/supervision.mjs';
 
 function fixture(t){
   const state=realpathSync.native(mkdtempSync(join(tmpdir(),'recycle-')));

@@ -1,8 +1,8 @@
 import {mkdirSync,writeFileSync,realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {openStore,reserveTask} from '../store.mjs';
-import {serveMonitor} from '../monitor.mjs';
+import {openStore,reserveTask} from '../src/store.mjs';
+import {serveMonitor} from '../src/monitor.mjs';
 if(!process.argv[2])throw Error('Pass a temporary fixture directory');
 // Production resolves allowed roots to native canonical paths. Windows CI temp directories may use short names or junctions.
 const home=realpathSync.native(process.argv[2]);

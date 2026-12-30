@@ -1,11 +1,11 @@
 import test from 'node:test';
 import {randomUUID} from 'node:crypto';
-import {reviewDue} from '../supervision.mjs';
-import {consultNext} from '../forum.mjs';
+import {reviewDue} from '../src/supervision.mjs';
+import {consultNext} from '../src/forum.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore, participate } from '../store.mjs';
-import {confirmModels,readModels,validatePair,agyCatalog,codexCatalog,switchWorker} from '../models.mjs';
-import { snapshot, serveMonitor } from '../monitor.mjs';
+import { openStore, participate } from '../src/store.mjs';
+import {confirmModels,readModels,validatePair,agyCatalog,codexCatalog,switchWorker} from '../src/models.mjs';
+import { snapshot, serveMonitor } from '../src/monitor.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -59,9 +59,9 @@ function client(t, proxy = false, accelerateLongTimers = false, reverse = false,
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
   const state = join(root,'state');
   writeFileSync(join(root, 'app-server'), '(' + fixture.toString() + ')();');
-  const args = [resolve(import.meta.dirname,'../bridge.mjs'),process.execPath,state,root];
+  const args = [resolve(import.meta.dirname,'../src/bridge.mjs'),process.execPath,state,root];
   if(installed){
-    const src=resolve(import.meta.dirname,'..');
+    const src=resolve(import.meta.dirname,'../src');
     for(const f of readdirSync(src))if(f.endsWith('.mjs'))copyFileSync(join(src,f),join(root,f));
     writeFileSync(join(root,'monitor-config.json'),JSON.stringify({configPath:join(root,'mcp.json')}));
     writeFileSync(join(root,'mcp.json'),JSON.stringify({mcpServers:{codex_bridge:{args:['node','bridge',process.execPath,state,root]}}}));
@@ -80,7 +80,7 @@ function client(t, proxy = false, accelerateLongTimers = false, reverse = false,
     if(reverse)args.splice(1,0,'--agy');
     args.unshift('--require',hook);
   }
-  if (proxy) args.unshift(resolve(import.meta.dirname,'../desktop-proxy.mjs'));
+  if (proxy) args.unshift(resolve(import.meta.dirname,'../src/desktop-proxy.mjs'));
   if (accelerateLongTimers) {
     // Only accelerate long deadlines in the isolated bridge, not the worker or MCP waits.
     const preload = join(root,'accelerate.cjs');
@@ -282,7 +282,7 @@ test('status and history polling do not postpone fallback review',async t=>{
 test('strict workflow waits at every boundary; discussion-only never grants write',async t=>{
   const {root,state,call,request}=client(t);
   const initial=await call('codex_send',{projectDir:root,prompt:'stage demo',workflow:'strict',mode:'workspace-write',waitSeconds:0});
-  const {configure,consultNext}=await import('../forum.mjs');
+  const {configure,consultNext}=await import('../src/forum.mjs');
   const db=openStore(state);
   const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(initial.taskId);
   const advance=value=>configure(db,row(),{field:'gate',value,sequence:db.prepare('SELECT max(rowid) n FROM messages').get().n});
@@ -529,7 +529,7 @@ test('after role swap a new UI instruction continues the already accepted origin
 
 test('changing next-round settings while awaiting approval preserves planning and execution choices',async t=>{
   const {root,state,call}=client(t,false,false,false,true);
-  const {configure,consultNext}=await import('../forum.mjs');
+  const {configure,consultNext}=await import('../src/forum.mjs');
   const task=await call('codex_send',{projectDir:root,prompt:'choice probe',workflow:'plan',criteria:'ok',waitSeconds:0});
   const db=openStore(state);
   const row=()=>db.prepare('SELECT * FROM tasks WHERE id=?').get(task.taskId);

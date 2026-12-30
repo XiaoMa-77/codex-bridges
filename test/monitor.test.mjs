@@ -5,8 +5,8 @@ import { once } from 'node:events';
 import { mkdirSync,writeFileSync,mkdtempSync,rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openStore, propose, reserveTask } from '../store.mjs';
-import { serveMonitor } from '../monitor.mjs';
+import { openStore, propose, reserveTask } from '../src/store.mjs';
+import { serveMonitor } from '../src/monitor.mjs';
 
 test('local monitor respects project roots, authentication, live updates and scoped transcripts', async t=>{
   const state=mkdtempSync(join(tmpdir(),'viewer-'));
@@ -24,7 +24,7 @@ test('local monitor respects project roots, authentication, live updates and sco
   const read=(headers={},options={},path='/api')=>fetch(origin+path,{
     ...options,headers:{authorization:'Bearer '+token,...headers}});
   assert.equal(server.address().address,'127.0.0.1');
-  const stamp=execFileSync(process.execPath,[join(import.meta.dirname,'../monitor.mjs'),'--print-build'],{encoding:'utf8'}).trim();
+  const stamp=execFileSync(process.execPath,[join(import.meta.dirname,'../src/monitor.mjs'),'--print-build'],{encoding:'utf8'}).trim();
   assert.match(stamp,/^[a-f0-9]{64}$/);
   assert.equal((await (await fetch(origin+'/ping')).json()).build,stamp);
   for(const icon of ['codex','antigravity','brand']) {

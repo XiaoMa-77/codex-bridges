@@ -4,14 +4,14 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync,unlinkSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {runtime} from '../notebook.mjs';
-import {researchAction,scheduleDue} from '../research.mjs';
-import {manageSession,storageReport} from '../recycle.mjs';
-import {openStore,projectContext,propose,reserveTask,participate,guardDispatch} from '../store.mjs';
-import {capture,saveVersions,restoreVersion,versionInfo} from '../versions.mjs';
-import {configure,route,stageFiles,queueConsult,consultNext} from '../forum.mjs';
-import {history} from '../shared.mjs';
-import {serveMonitor,snapshot} from '../monitor.mjs';
+import {runtime} from '../src/notebook.mjs';
+import {researchAction,scheduleDue} from '../src/research.mjs';
+import {manageSession,storageReport} from '../src/recycle.mjs';
+import {openStore,projectContext,propose,reserveTask,participate,guardDispatch} from '../src/store.mjs';
+import {capture,saveVersions,restoreVersion,versionInfo} from '../src/versions.mjs';
+import {configure,route,stageFiles,queueConsult,consultNext} from '../src/forum.mjs';
+import {history} from '../src/shared.mjs';
+import {serveMonitor,snapshot} from '../src/monitor.mjs';
 
 function fixture(t,workflow='fast'){
   const state=realpathSync.native(mkdtempSync(join(tmpdir(),'bridge-room-')));
