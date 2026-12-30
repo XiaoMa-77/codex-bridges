@@ -1,13 +1,16 @@
 import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {reviewDue} from '../supervision.mjs';
+import {consultNext} from '../forum.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { openStore, participate } from '../store.mjs';
 import {confirmModels,readModels,validatePair,agyCatalog,codexCatalog,switchWorker} from '../models.mjs';
-import { snapshot } from '../monitor.mjs';
+import { snapshot, serveMonitor } from '../monitor.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { copyFileSync, readdirSync, readFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync, readdirSync, readFileSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -52,7 +55,7 @@ function fixture() {
   });
 }
 
-function client(t, proxy = false, accelerateLongTimers = false, reverse = false, installed = false) {
+function client(t, proxy = false, accelerateLongTimers = false, reverse = false, installed = false, workbench=false) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'bridge-e2e-')));
   const state = join(root,'state');
   writeFileSync(join(root, 'app-server'), '(' + fixture.toString() + ')();');
@@ -87,7 +90,7 @@ function client(t, proxy = false, accelerateLongTimers = false, reverse = false,
     `);
     args.unshift('--require',preload);
   }
-  const child = spawn(process.execPath,args,{windowsHide:true,stdio:['pipe','pipe','inherit']});
+  const child = spawn(process.execPath,args,{windowsHide:true,env:{...process.env,CODEX_BRIDGES_CLIENT:workbench?'workbench':'mcp'},stdio:['pipe','pipe','inherit']});
   const lines = createInterface({input:child.stdout})[Symbol.asyncIterator]();
   t.after(async () => {
     if (child.exitCode === null && !child.signalCode) {
@@ -567,4 +570,118 @@ test('a tab still on the interrupted round can choose models for the resumed rou
     assert.equal(ui.rounds.at(-1).choosing,true);
     assert.equal(ui.rounds.at(-1).launching,null);
   }finally{db.close();}
+});
+
+test('Team starts without MCP history, preserves both native threads, plans, revises once and waits for human approval',
+  {timeout:30000},async t=>{
+  const {root,state,call}=client(t,false,false,false,true,true);
+  const project=join(root,'research');
+  mkdirSync(project);
+  copyFileSync(join(root,'fake.cjs'),join(project,'fake.cjs'));
+  const settings={roots:[root],state,codex:process.execPath,agy:process.execPath};
+  const deliver=(_settings,row,inboxId,stop)=>call(stop?'codex_interrupt':'codex_steer',{taskId:row.id,inboxId});
+  const prompts=[];
+  const review=async({assistant,mode,prompt})=>{
+    assert.equal(mode,'read-only');
+    prompts.push({assistant,prompt});
+    return prompt.startsWith('Independently review')
+      ?JSON.stringify({decision:'revise',evidence:'需要核实样本数。'}):'指挥方计划检查样本。';
+  };
+  const {origin,token,server}=await serveMonitor(()=>settings,{deliver,review,catalog:async()=>({options:[]})});
+  const send=async(body,expected=200)=>{
+    const res=await fetch(origin+'/discussion',{method:'POST',headers:{authorization:'Bearer '+token,origin,'content-type':'application/json'},body:JSON.stringify(body)});
+    const value=await res.json();
+    assert.equal(res.status,expected,JSON.stringify(value));
+    return value.taskId;
+  };
+  const message=(taskId,text,files)=>send({taskId,action:'message',text,files,messageId:randomUUID()});
+  const wait=async taskId=>{
+    const result=await call('codex_wait',{taskId,watch:false,waitSeconds:5});
+    assert.equal(result.status,'completed',result.error);
+  };
+  const spec={action:'teamCreate',project,worker:'codex',pair:{codex:null,antigravity:null},
+    target:'team',mode:'read-only',criteria:'样本可核对',limit:1,requestId:randomUUID()};
+  let db;
+  try{
+    await send({...spec,project:state},409);
+    const room=await send(spec);
+    assert.equal(await send(spec),room);
+    db=openStore(state);
+    const latest=()=>db.prepare('SELECT * FROM tasks ORDER BY rowid DESC LIMIT 1').get();
+    const proposal=()=>JSON.parse(latest().proposal);
+    const tick=()=>reviewDue(db,settings,review,Date.now(),deliver);
+    const plan=()=>consultNext(db,settings,()=>true,review);
+    const files=[{name:'data.txt',data:Buffer.from('SAMPLE-414').toString('base64')}];
+    const first=await message(room,'@Codex 读取资料',files);
+    await wait(first);
+    const codex=latest().native_thread;
+    await tick();
+    assert.equal(proposal().source,'direct');
+    assert.equal(prompts.length,0);
+    const second=await message(first,'@Antigravity 独立查看');
+    await wait(second);
+    assert.match(latest().result,/SAMPLE-414/);
+    const agy=latest().native_thread;
+    assert.notEqual(codex,agy);
+    const third=await message(second,'@Team 核对计数');
+    assert.equal(latest().gate,'plan');
+    await plan();
+    await wait(third);
+    assert.equal(latest().native_thread,codex);
+    assert.equal(prompts[0].assistant,'antigravity');
+    assert.match(prompts[0].prompt,/SAMPLE-414/);
+    await tick();
+    const correction=latest();
+    assert.equal(correction.team_retry,1);
+    assert.equal(correction.gate,'plan');
+    assert.match(correction.assignment,/需要核实样本数/);
+    await plan();
+    await wait(correction.id);
+    await tick();
+    assert.equal(latest().decision,null);
+    assert.equal(proposal().kind,'blocked');
+    assert.match(proposal().evidence,/停止自动返工/);
+    const again=await message(correction.id,'@Antigravity 继续核查');
+    await wait(again);
+    assert.equal(latest().native_thread,agy);
+    assert.match(latest().result,/continued/);
+    await tick();
+    assert.equal(latest().decision,null);
+    await send({action:'confirm',taskId:again,proposalId:randomUUID()},409);
+    await send({action:'confirm',taskId:again,proposalId:proposal().id});
+    assert.equal(latest().decision,'accept');
+    const final=await message(again,'@Codex 继续');
+    await wait(final);
+    assert.equal(latest().native_thread,codex);
+    assert.equal((await call('codex_recent',{})).tasks.length,0);
+    assert.equal(snapshot(db,[root],null,'','bridge').tasks.length,0);
+    assert.equal(snapshot(db,[root],null,'','team').selected,final);
+
+    const halted=await message(final,'@Codex stop manually');
+    await call('codex_wait',{taskId:halted,waitSeconds:1});
+    assert.equal(latest().status,'running');
+    await send({action:'interrupt',taskId:halted});
+    const interrupted=await call('codex_wait',{taskId:halted,waitSeconds:3});
+    assert.equal(interrupted.status,'interrupted');
+    const continuation={action:'resume',taskId:halted,text:'只完成剩余工作',messageId:randomUUID()};
+    const next=await send(continuation);
+    assert.equal(await send(continuation),next);
+    await wait(next);
+    assert.equal(latest().native_thread,codex);
+    assert.equal(latest().resumed_from,halted);
+    assert.equal(latest().result,'resumed from checkpoint');
+    await send({...continuation,messageId:randomUUID()},409);
+    const waiting=await message(next,'@Team 核对附件');
+    assert.equal(await message(waiting,'补充限定条件 733'),waiting);
+    await plan();
+    assert.match(prompts.at(-1).prompt,/限定条件 733/);
+    await send({action:'interrupt',taskId:waiting});
+    assert.equal((await call('codex_wait',{taskId:waiting,waitSeconds:3})).status,'interrupted');
+    const redirected=await message(waiting,'@Antigravity 另做分析');
+    await wait(redirected);
+    assert.equal(latest().worker,'antigravity');
+  }finally{
+    db?.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
 });

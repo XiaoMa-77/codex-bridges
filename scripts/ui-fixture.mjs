@@ -6,7 +6,7 @@ import {serveMonitor} from '../monitor.mjs';
 const home=process.argv[2];
 if(!home)throw Error('Pass a temporary fixture directory');
 const state=join(home,'state');mkdirSync(state);
-const root=join(state,'projects');mkdirSync(root);
+const root=join(home,'projects');mkdirSync(root);
 const db=openStore(state);
 const now=Date.now();
 const pair={codex:{model:'gpt-6.3-astra',effort:'high'},antigravity:{model:'gemini-4-neon',effort:'high',embedded:true}};
@@ -41,6 +41,6 @@ for(const [index,s] of specs.entries()){
 }
 db.close();
 const catalog=async(_,agent)=>({options:(agent==='codex'?['gpt-6.3-astra','gpt-6.2-astra']:['gemini-4-neon','claude-opus-5-5']).map(id=>({id,name:id,efforts:['low','medium','high','xhigh'],preferred:'high'}))});
-const {origin,token}=await serveMonitor(()=>({state,roots:[root],codex:'preview-only',agy:'preview-only'}),{port:0,catalog,deliver:async()=>({error:'Preview only: no real AI calls.'}),review:async()=>({error:'Preview only'}),supervise:false});
+const {origin,token}=await serveMonitor(()=>({state,roots:[root],codex:'preview-only',agy:'preview-only'}),{port:0,catalog,deliver:async()=>({error:'Preview only: no real AI calls.'}),review:async({assistant})=>'已由 '+assistant+' 只读核对样例数据。',supervise:false});
 writeFileSync(join(home,'preview.json'),JSON.stringify({origin,token,featured,state}), 'utf8');
 console.log('Browser fixture ready; synthetic data only.');

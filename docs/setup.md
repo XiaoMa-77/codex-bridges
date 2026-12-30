@@ -1,5 +1,7 @@
 # Windows 安装与项目授权
 
+首次使用 **Team 模式** 时，建议准备好已登录的 Codex CLI 与 `agy.exe`，运行双向安装。打开 Agent One 后即可[新建 Team 会话](team.md)，无需在原生客户端输入技能命令。只有 Codex CLI 时，Team 可单独使用 Codex。请使用与本说明匹配的 4.0 及以上安装包。
+
 [首页](../README.md) · [使用手册](usage.md) · [故障排查](troubleshooting.md)
 
 ## 准备环境

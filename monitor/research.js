@@ -318,7 +318,9 @@ const Lab=(()=>{
     const record=await post('experiment',{},task.id);
     if(seq!==version)return;
     const agent=task.worker==='codex'?'Codex':'Antigravity';
-    const permission=task.mode==='read-only'?'只读':'工作区可写';
+    const access=task.teamKind?Team.room().team_mode:task.mode;
+    const permission=task.mode==='read-only'||access==='read-only'?'只读':'工作区可写';
+    const same=task.hasThread&&!(task.mode==='workspace-write'&&access==='read-only');
     box(agent+' · '+permission,task.error||'本轮已中断');
     box('最近进度',record.last||'没有保存到输出，请先核实当前文件。');
     const checkpoint=record.notes.checkpoint||record.reports.at(-1)?.checkpoint;
@@ -328,8 +330,8 @@ const Lab=(()=>{
     info('续作将使用模型额度。执行方会核对现有文件后再继续。无法恢复进程内存，训练进度取决于实验程序自己保存的检查点。未完成的外部操作请先人工确认。');
     const mode=el('select');
     mode.setAttribute('aria-label','续作方式');
-    mode.add(new Option(task.hasThread?'沿用原生会话':'在当前记录中新建执行会话','same'));
-    if(task.hasThread)mode.add(new Option('原生会话不可用 · 新建关联会话','fresh'));
+    mode.add(new Option(same?'沿用原生会话':'在当前记录中新建执行会话','same'));
+    if(same)mode.add(new Option(task.teamKind?'保留本条记录 · 新建执行会话':'原生会话不可用 · 新建关联会话','fresh'));
     body().append(mode);
     const text=field('续作要求','先检查已完成的工作和可用检查点，避免重复执行，再继续剩余任务。',4000);
     const messageId=crypto.randomUUID();
@@ -338,7 +340,7 @@ const Lab=(()=>{
       const fresh=mode.value==='fresh';
       if(!text.value.trim())throw Error('请填写续作要求');
       if(!confirm('确认让 '+agent+' 按「'+permission+'」权限继续？将重新调用模型，不会自动验收。'))return;
-      const next=await Room.post('resume',{text:text.value.trim(),fresh,messageId},task.id);
+      const next=await Room.post('resume',{text:text.value.trim(),fresh,messageId,expectedTeam:task.teamKind?Team.room():undefined},task.id);
       if(seq===version){$('lab').close();selectTask(next.taskId);toast('已发起续作');}
     },'primary'));
   }

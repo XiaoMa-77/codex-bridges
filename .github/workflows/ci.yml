@@ -19,6 +19,7 @@ jobs:
           node --check monitor/room.js
           node --check monitor/research.js
           node --check monitor/models.js
+          node --check monitor/team.js
           node --check monitor/theme-init.js
           node --check monitor/select-ui.js
       - name: Run offline test suite

@@ -11,10 +11,12 @@
   <link rel="stylesheet" href="/room.css">
   <link rel="stylesheet" href="/research.css">
   <link rel="stylesheet" href="/one.css">
+  <link rel="stylesheet" href="/team.css">
   <script src="/select-ui.js" defer></script>
   <script src="/room.js" defer></script>
   <script src="/research.js" defer></script>
   <script src="/models.js" defer></script>
+  <script src="/team.js" defer></script>
   <script src="/view.js" defer></script>
 </head>
 <body class="still">
@@ -50,6 +52,11 @@
   <div id="shade" aria-hidden="true"></div>
   <aside id="sidebar" aria-label="会话导航">
     <h1><img class="bridge" src="/brand.svg" alt="" aria-hidden="true"><span class="wordmark">Agent <span class="oneWord">One</span><small>LOCAL COLLABORATION</small></span></h1>
+    <div id="modeSwitch" role="group" aria-label="工作模式">
+      <button data-mode="bridge" aria-pressed="true" title="跟进从原生助手发起的任务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14.5 14.5 9.5M10 6l2.5-2.5a5.7 5.7 0 0 1 8 8L18 14M14 18l-2.5 2.5a5.7 5.7 0 0 1-8-8L6 10"/></svg>桥接模式</button>
+      <button data-mode="team" aria-pressed="false" title="直接在工作台向两位助手发消息"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1c0-6 14-6 14 0v1M16 4.5a3.5 3.5 0 0 1 0 7M18 15q4 1 4 5"/></svg>Team 模式</button>
+    </div>
+    <button id="newTeam" hidden aria-keyshortcuts="Control+Alt+N"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>新建会话</button>
     <label class="searchBox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input id="search" type="search" placeholder="搜索项目、任务或对话" aria-label="搜索项目或任务" aria-keyshortcuts="/"><kbd>/</kbd></label>
     <div id="filters" class="switch" role="group" aria-label="筛选会话">
       <button data-filter="all" aria-pressed="true">全部<span>0</span></button>
@@ -78,6 +85,13 @@
     </header>
     <div id="notice" hidden role="alert"></div>
     <section id="empty"><div class="duo"><i class="avatar lead"></i><i class="avatar worker"></i></div><h2>开启你的第一次协作</h2><p>Agent One 连接已经登录的 Codex 与 Antigravity；从任一助手派单，随后在这里跟进执行、独立复核和人工验收。</p><div class="emptyCommands"><span>Antigravity <code>/codex_bridges</code></span><span>Codex <code>$codex-bridges</code></span></div><small>原有桥接命令保持兼容，无需重新配置。</small></section>
+    <section id="teamEmpty" class="teamIntro" hidden aria-label="欢迎使用 Team 模式">
+      <div class="teamConstellation" aria-hidden="true"><img src="/antigravity.svg" alt=""><i></i><img src="/codex.svg" alt=""></div>
+      <h2>今天想和团队做什么？</h2>
+      <p>选好项目和模型，在这里和任一助手对话，或把任务交给团队。</p>
+      <button class="teamPrimary" id="teamBegin">新建 Team 会话 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <small>使用本机已登录的助手。创建会话不会调用模型。</small>
+    </section>
     <section id="workspace" hidden>
       <div id="heading">
         <div class="projectIdentity">
@@ -98,7 +112,13 @@
       <div class="grid">
         <article class="panel">
           <div class="bar"><div class="tabs" role="group" aria-label="记录视图"><button id="chat" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg>交流记录</button><button id="events" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pulse-icon"/></svg>执行事件</button></div>
-            <div class="feedTools"><div id="scope" hidden class="switch" style="--slot:1" role="group" aria-label="时间线范围"><button aria-pressed="false">本轮</button><button aria-pressed="true">全部</button></div><button id="follow" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg>跟随更新</button></div></div>
+            <div class="feedTools"><div id="scope" hidden class="switch" role="group" aria-label="时间线范围"><button aria-pressed="false">本轮</button><button aria-pressed="true">全部</button></div><button id="follow" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg>跟随更新</button></div></div>
+          <div id="teamStart" class="teamIntro" hidden>
+            <div class="teamConstellation" aria-hidden="true"><img src="/antigravity.svg" alt=""><i></i><img src="/codex.svg" alt=""></div>
+            <h2>从一条消息开始</h2>
+            <p id="teamIntroText"></p>
+            <div id="teamRoutes" role="group" aria-label="快速选择协作方式"></div>
+          </div>
           <div id="feed" tabindex="0" aria-label="协作记录"></div>
           <button id="jump" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-icon"/></svg><span></span></button>
           <form id="composer" hidden>
@@ -110,6 +130,7 @@
                 <button id="attachFile" type="button" aria-label="添加附件" title="添加附件 · 支持拖入或粘贴图片"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8.5 8.5a5.7 5.7 0 0 1-8-8l9-9a4 4 0 1 1 5.7 5.7L9 17.4a2 2 0 1 1-2.8-2.8l8.2-8.2"/></svg></button>
                 <select id="recipient" aria-label="消息接收方"><option value="">执行方</option><option value="@Codex ">@Codex</option><option value="@Antigravity ">@Antigravity</option><option value="@全部 ">@全部</option><option value="@互审 ">@互审 · 4 次只读调用</option></select>
                 <button id="composerModel" type="button" aria-label="查看或修改下一轮模型与角色" title="下一轮模型与角色"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><rect x="8" y="4" width="4" height="6" rx="1"/><rect x="12" y="14" width="4" height="6" rx="1"/></svg><span>下一轮模型</span></button><button id="hold" type="button" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></svg><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg><span>暂停派单</span></button>
+                <button type="button" id="teamStop" hidden title="中断本轮任务，保留已写入的文件"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>停止</span></button>
                 <span id="discussionStatus" role="status"></span>
                 <button id="seeReview" type="button" hidden>查看最新复核</button>
                 <button id="approve" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5z"/><path d="m8.5 11.5 2.4 2.4 4.8-5"/></svg>确认验收</button>
@@ -156,11 +177,31 @@
   <dialog id="modelDialog" class="roomDialog" aria-labelledby="modelTitle">
     <div class="dialogTitle"><span class="modelMark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h5m4 0h7M4 17h7m4 0h5"/><rect x="9" y="4" width="4" height="6" rx="1"/><rect x="11" y="14" width="4" height="6" rx="1"/></svg></span><div class="modelHeading"><small>协作配置 / COLLABORATION</small><h2 id="modelTitle">选择会话模型</h2></div><button data-close aria-label="关闭模型选择"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><use href="#close-icon"/></svg></button></div>
     <p id="modelProject"></p>
+    <div id="teamSetup" hidden>
+      <p id="teamSource" hidden></p>
+      <div class="teamProjectLine"><label for="teamProject">项目目录</label><div><input id="teamProject" autocomplete="off" spellcheck="false" placeholder="粘贴已授权的项目路径，或浏览选择"><button id="teamBrowse">浏览目录</button></div></div>
+      <div class="teamChoices">
+        <label>默认接收方<select id="teamTarget" aria-label="默认接收方"></select></label>
+        <label>执行权限<select id="teamPermission"><option value="read-only">只读 · 分析和建议</option><option value="workspace-write">工作区可写 · 允许修改文件</option></select></label>
+      </div>
+    </div>
     <label id="modelRoleLabel" for="modelWorker"><span>协作分工 <button id="swapRole" type="button">⇄ 交换角色</button></span><select id="modelWorker"><option value="codex">Antigravity 指挥 · Codex 执行（默认）</option><option value="antigravity">Codex 指挥 · Antigravity 执行</option></select></label>
     <div id="modelCards"></div>
 
+    <details id="teamExtra" hidden><summary>验收标准与自动返工 <span id="teamLimitNote"></span></summary>
+      <label for="teamCriteria">验收标准（可选）</label><textarea id="teamCriteria" rows="2" maxlength="4000" placeholder="例如，列出数据来源和复现步骤，并运行相关测试"></textarea>
+      <label>复核发现具体缺陷时<select id="teamLimit"></select></label>
+    </details>
     <p id="modelStatus" role="status"></p>
     <div class="buttons"><button id="modelLater">稍后选择</button><button id="modelStart" disabled>确认并继续</button></div>
+  </dialog>
+  <dialog id="folderPicker" class="roomDialog" aria-labelledby="folderTitle">
+    <div class="dialogTitle"><h2 id="folderTitle">选择项目目录</h2><button data-close aria-label="关闭目录选择"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><use href="#close-icon"/></svg></button></div>
+    <div class="folderHead"><button id="folderBack">上一级</button><span id="folderPath"></span></div>
+    <form id="folderNew" hidden><input id="folderName" maxlength="100" placeholder="输入新项目名称" autocomplete="off" aria-label="新项目名称"><button>创建并选用</button></form>
+    <input type="search" id="folderSearch" placeholder="筛选当前目录" aria-label="筛选当前目录">
+    <div id="folderList"></div><p id="folderHint" role="status"></p>
+    <div class="buttons"><button id="folderAdd" hidden>＋ 新建目录</button><button data-close>取消</button><button id="folderPick" class="teamPrimary">选择此目录</button></div>
   </dialog>
   <dialog id="lab" aria-labelledby="labTitle" class="roomDialog">
     <div class="dialogTitle"><span class="labMark"><svg data-lab-icon="research"  viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg><svg data-lab-icon="storage" hidden viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/></svg></span><div><h2 id="labTitle">科研工具</h2><p id="labPath"></p></div><button data-close aria-label="关闭科研工具"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><use href="#close-icon"/></svg></button></div>
@@ -177,6 +218,7 @@
     <button data-session-action="pinned">置顶</button>
     <button data-session-action="starred">收藏</button>
     <button data-session-action="archived">归档</button>
+    <button data-session-action="handoff" id="teamHandoff">接续到 Team 模式</button>
     <button data-session-action="trash" class="danger">删除会话</button>
   </dialog>
   <dialog id="recycle" aria-labelledby="binTitle" class="roomDialog">
@@ -207,9 +249,15 @@
   <dialog id="controls" class="roomDialog">
     <div class="dialogTitle"><h2>协作设置</h2><button data-close aria-label="关闭协作设置"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><use href="#close-icon"/></svg></button></div>
     <div class="buttons"><button id="pinned">置顶</button><button id="starred">收藏</button><button id="archived">归档</button></div>
-    <h3>项目协作模式</h3>
+    <div id="teamControls" hidden>
+      <h3>Team 协作</h3><label>默认接收方<select id="teamDefault"></select></label>
+      <label>下一轮执行权限<select id="teamAccess"><option value="read-only">只读 · 分析和建议</option><option value="workspace-write">工作区可写 · 允许修改文件</option></select></label>
+      <label>自动返工<select id="teamRetries"></select></label>
+      <p>自动返工只用于 @Team，沿用原权限和验收标准。最终验收由你确认。</p>
+    </div>
+    <div id="bridgeControls"><h3>项目协作模式</h3>
     <select id="workflow" aria-label="下次派单的协作模式"><option value="fast">快速执行</option><option value="plan">先讨论后执行</option><option value="independent">双方独立分析</option><option value="strict">严格监督</option><option value="discuss">纯讨论 · 只读</option></select>
-    <p id="workflowHint"></p><p>从此项目下一轮派单开始生效。只读讨论和交叉评审会调用本机助手，消耗对应额度。</p>
+    <p id="workflowHint"></p><p>从此项目下一轮派单开始生效。只读讨论和交叉评审会调用本机助手，消耗对应额度。</p></div>
     <h3>本会话用量提醒</h3>
     <div class="limits"><label>Token 预算<input id="budget" type="number" min="0" max="1000000000"></label><label>提醒比例 %<input id="warning" type="number" min="1" max="100"></label><label>讨论轮次<input id="rounds" type="number" min="0" max="1000000000"></label></div>
     <p id="stats"></p><p>填 0 关闭对应限制。仅统计接口实际报告的 Token。达到预算或执行轮次上限会暂停后续自动派单，当前任务继续。</p>

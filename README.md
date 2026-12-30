@@ -12,24 +12,41 @@
   <a href="docs/setup.md"><img alt="PowerShell 7+" src="https://img.shields.io/badge/PowerShell-7%2B-535bb3"></a>
 </p>
 
-[简体中文](README.zh-CN.md) · [Download for Windows](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/XiaoMa-77/Agent-One/issues)
+[简体中文](README.zh-CN.md) · [Stable Windows releases](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/XiaoMa-77/Agent-One/issues)
 
-Start a task in either AI client. Pick a lead to set the acceptance criteria and a worker to execute the task. Follow their progress, attach evidence or request another pass. **Only you can approve the result.** Leave the bridge unselected to use each client independently.
+> **4.0 is a local preview pending user acceptance.** The published stable release may lack Team mode. A side-by-side preview uses its own database and leaves native Bridge routing on the stable installation.
 
-![Agent One showing a review request, chat composer and four-part progress panel](docs/images/workspace-light.png)
+**Agent One 4.0** offers two ways to work. In **Team mode**, start a conversation directly in Agent One. In **Bridge mode**, delegate from an existing Codex or Antigravity chat. Both let you join the discussion, inspect the evidence and decide when to accept the work.
 
-*Version 3.7.0 with synthetic research data and a Chinese interface. [Dark theme](docs/images/workspace-dark.png) · [Execution events](docs/images/event-log.png)*
+![Agent One Team workspace with project, assistant selection and composer](docs/images/team-start.png)
+
+[Welcome](docs/images/team-welcome.png) · [New conversation](docs/images/team-modal.png) · [Team guide in Chinese](docs/team.md) · [Bridge workspace](docs/images/workspace-light.png) · [Dark theme](docs/images/workspace-dark.png) · [Execution events](docs/images/event-log.png)
+
+## Start in Agent One
+
+1. Open **Team 模式 → 新建会话** in the app or browser. Select an authorized project or create a subfolder.
+2. Confirm models, reasoning effort, roles and permissions. Antigravity leads and Codex executes by default. New rooms start read-only. Choose workspace write access when you want to save changes.
+3. Send a message. An unaddressed message goes to the room default, or to the active worker during execution.
+
+| Address | Behavior |
+| --- | --- |
+| `@Team` | Plan, execute, run an independent read-only review, then wait for your approval. |
+| `@Codex` or `@Antigravity` | Ask one assistant to answer or work. No second reviewer runs. |
+| `@全部` or `@讨论` | Get independent answers or have the second assistant respond to the first. |
+| `@分工` or `@互审` | Divide read-only analysis and synthesize the findings, or request independent answers, cross-review and a summary. |
+
+Try `@Team Check the installation steps against this project's README. List missing paths with evidence. Do not edit any files.` You can attach materials, interrupt a run, resume from a saved checkpoint, or send a new request. Automated rework is limited to one retry by default, configurable from zero to two. Parallel analysis is read-only. One worker owns edits. Calls use your signed-in accounts' quotas.
 
 ## Install or upgrade
 
-1. Use Windows with PowerShell 7+, Node.js 24+, Antigravity and a signed-in native Codex CLI with `app-server` support. Install and sign in to `agy.exe` to delegate in both directions. The desktop host also needs .NET Framework 4.8 and WebView2 Runtime.
-2. Download **Agent-One-v3.7.0-Windows.zip** and **SHA256SUMS.txt** from [v3.7.0](https://github.com/XiaoMa-77/Agent-One/releases/tag/v3.7.0). Compare `Get-FileHash .\Agent-One-v3.7.0-Windows.zip -Algorithm SHA256` with the published digest. Extract the ZIP before running the installer.
+1. Use Windows with PowerShell 7+, Node.js 24+, Antigravity and a signed-in native Codex CLI with `app-server` support. Install and sign in to `agy.exe` for two-assistant Team mode and bidirectional Bridge mode. The desktop host also needs .NET Framework 4.8 and WebView2 Runtime.
+2. Use a working copy matching this guide. For a published build, check the version and verify the ZIP with `Get-FileHash <file>.zip -Algorithm SHA256` against its matching checksum before extracting.
 3. Run [Install-Full.cmd](Install-Full.cmd) for the browser and desktop app, or [Install.cmd](Install.cmd) for browser access only. Grant access only to your project folders. The desktop installer fetches the pinned WebView2 SDK and builds the host locally. No npm install is needed.
-4. Reopen both AI clients. Launch **Agent One** from the desktop or run [Open-Monitor.cmd](Open-Monitor.cmd). Both load the same installed UI and task database. Theme, drafts and other local preferences may differ between browser profiles.
+4. Reconnect both AI clients for Bridge mode. Launch **Agent One** from the desktop or run [Open-Monitor.cmd](Open-Monitor.cmd). Both load the same installed UI and task database. Theme, drafts and other local preferences may differ between browser profiles.
 
 **Upgrading from Codex Bridges or AgentBridge One** — Finish active tasks, close the app and monitor tabs, run the full installer, then reconnect both clients. Existing skill names, the `CodexBridges.exe` file name and the data directory stay compatible. For an existing Git clone, run `git remote set-url origin https://github.com/XiaoMa-77/Agent-One.git`.
 
-## First task
+## Start in a native client with Bridge mode
 
 Choose one entry point in an authorized project containing a README.
 
@@ -45,7 +62,7 @@ New sessions wait for your model, reasoning effort and role selection. Antigravi
 ## Working together
 
 - **Participate.** Use the composer to address an assistant, add an attachment or ask both for feedback. Press Enter to send and Shift+Enter for a new line. A draft or attachment disables the separate approval button.
-- **Check the evidence.** Review progress, individual commands, file versions and independent feedback. A completed run can still be waiting for your decision. With an eligible pending task, the local monitor may start one read-only CLI review after two minutes of inactivity. Model calls use your accounts' quotas.
+- **Check the evidence.** Review progress, individual commands, file versions and independent feedback. A completed run can still be waiting for your decision. For eligible Bridge tasks, the local monitor may start one read-only CLI review after two minutes of inactivity. Model calls use your accounts' quotas.
 - **Continue research.** Record parameters, seeds and checkpoints, compare rounds and export discussion notes. Resumption depends on the actual scripts and saved files. The bridge cannot restore process memory.
 
 ![Chat composer with pending edits](docs/images/composer.png)

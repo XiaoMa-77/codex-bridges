@@ -56,7 +56,7 @@ try {
     if ($both) { Write-Host '已检测到双向桥接配置或 agy.exe，将在 Codex 注册 codex_bridges MCP 和指挥技能，支持双向派单。' }
     Write-Host "授权范围：$($roots -join '，')"
     Write-Host "将注册 codex_bridge、/codex_bridges 技能和选择钩子。自动打开监看页：$auto"
-    if (-not $both) { Write-Host '未找到 agy.exe，本次仅启用 Antigravity 指挥 Codex。双向部署请参阅 docs/setup.md。' }
+    if (-not $both) { Write-Host '未找到 agy.exe。Team 模式可单独调用 Codex，桥接模式可由 Antigravity 指挥 Codex。双向部署请参阅 docs/setup.md。' }
     if ($Desktop) { Write-Host '本次安装包括原生 Windows 桌面端（WebView2），与网页共享同一套界面和状态。' }
     if ((Read-Host '确认安装？[y/N]').Trim() -ne 'y') { Write-Host '已取消。'; exit 0 }
     & (Join-Path $PSScriptRoot 'install.ps1') -WorkspaceRoot $roots -InstallRoot $InstallRoot -CodexExecutable $codex -OpenMonitor:$auto -Bidirectional:$both -ConfigPath $path
@@ -64,7 +64,8 @@ try {
         & (Join-Path $PSScriptRoot "desktop-host\install-desktop.ps1") -InstallRoot $InstallRoot -Shortcut:(!$NoShortcut)
         Write-Host "桌面 App：$(Join-Path $InstallRoot 'desktop\CodexBridges.exe')" -ForegroundColor Green
     }
-    Write-Host '安装完成。请在 Antigravity 打开新会话并发送以下指令。' -ForegroundColor Green
+    Write-Host '安装完成。可打开 Agent One，选择「Team 模式 → 新建会话」，直接发消息。' -ForegroundColor Green
+    Write-Host '桥接模式仍可用。在 Antigravity 新会话中发送以下指令检查连接。'
     Write-Host '/codex_bridges 只用 codex_recent 查询最近 5 条任务，不派新任务。'
     if ($both) { Write-Host '在 Codex 新会话中选择 $codex-bridges，使用 agy_recent 检查连接。' }
     Write-Host '双击 Open-Monitor.cmd 可随时打开本机监看页。'

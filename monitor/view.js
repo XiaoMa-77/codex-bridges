@@ -14,11 +14,14 @@ const el = (tag, className, text) => {
 const clock = at => at ? new Date(at).toTimeString().slice(0,8) : '';
 const date = at => new Date(at).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'});
 const project = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
-const labels = {branch:'讨论分支',working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
+const labels = {team:'等待消息',branch:'讨论分支',working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
   failed:'执行失败',interrupted:'已中断',queued:'排队中',starting:'启动中'};
 const needsInput=r=>r.review==='awaiting_user' && (r.needsInput || r.proposal?.kind==='blocked');
-const status = r => r.choosing?'待选模型':r.reviewing?'复核中':needsInput(r)?'需要意见':labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
-const style = r => ['failed','interrupted'].includes(r.status)||r.review==='blocked'?'bad':
+const consultState=r=>r.consult||r.consults?.at(-1)?.stage;
+const discussing=r=>r.teamKind&&['working','queued'].includes(consultState(r));
+const status = r => r.teamKind&&r.gate==='retry'?'待补充':r.teamKind&&['plan','planning'].includes(r.gate)?'规划中':discussing(r)?'讨论中':
+  r.teamKind==='room'&&consultState(r)?(consultState(r)==='failed'?'讨论中断':'已回复'):r.choosing?'待选模型':r.reviewing?'复核中':needsInput(r)?'需要意见':labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
+const style = r => r.teamKind&&r.gate==='retry'?'pending':discussing(r)?'working':['failed','interrupted'].includes(r.status)||r.review==='blocked'?'bad':
   r.review==='accept'?'ok':r.review==='working'?'working':['pending','awaiting_user'].includes(r.review)?'pending':'';
 
 const feed=$('feed'), compact=matchMedia('(max-width: 940px)');
@@ -266,7 +269,8 @@ function showList(){
     if(state==='working' || state==='pending')counts[state]++;
     if(filter!=='all' && state!==filter)continue;
     rows.push({key:'thread:'+task.conversation,id:task.id,state,label:$('collection').value==='attention'?task.attention||status(task):status(task),project:task.project,title:task.title,
-      batchEligible:task.status!=='running'&&!task.reviewing,mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
+      empty:task.teamKind==='room'&&!task.consult&&task.title===project(task.project),
+      batchEligible:task.status!=='running'&&!task.reviewing&&!discussing(task),mark:task.room?.pinned?'↑ ':task.room?.starred?'★ ':'',first:task.first,created:task.created,selected:data.rounds.some(round=>round.id===task.id)});
   }
   for(const button of $('filters').children)setText(button.firstElementChild,counts[button.dataset.filter]);
   setText($('count'),rows.length);
@@ -296,7 +300,7 @@ function showList(){
     const [name,badge,preview,when]=node.children;
     setText(name,row.mark+(row.title||project(row.project)));
     setText(badge,row.label);
-    setText(preview,row.first===row.title?project(row.project):row.first?.replaceAll(row.project,'当前项目').replace(/(当前项目目录|当前项目)\s*当前项目/g,'当前项目')||date(row.created));
+    setText(preview,row.empty?'Team · 等待第一条消息':row.first===row.title?project(row.project):row.first?.replaceAll(row.project,'当前项目').replace(/(当前项目目录|当前项目)\s*当前项目/g,'当前项目')||date(row.created));
     setText(when,date(row.created)+'  '+clock(row.created).slice(0,5));
   });
   restore();
@@ -341,6 +345,7 @@ function chatRows(rounds){
     const reverse=round.worker==='antigravity';
     const worker=reverse?'Antigravity':'Codex',lead=reverse?'Codex':'Antigravity';
     let chain=0,steerIndex=0;
+    const replyLabels=Team.replyLabels(round);
     const inputs=(round.attachments||[]).map((file,index)=>({...file,index}));
     function attach(files,section){
       if(!files.length)return;
@@ -359,8 +364,11 @@ function chatRows(rounds){
         ['assignment','result','proposal'].includes(key)&&round.review!=='branch'?key:null;
       rows.push({key:round.id+':'+key,point,roundId:round.id,who,role:who==='我'?'human':who===worker?'worker':who===lead?'lead':'system',label,text,at,raw,continuation});
     }
-    if(round.sourceTaskId)rows.push({key:round.id+':handoff',source:round.sourceTaskId,text:'已接续上下文 · 查看来源对话 ↗'});
-    if(round.resumedFrom)add('assignment','桥接','断点续作',round.assignment,round.created);
+    if(round.sourceTaskId)rows.push({key:round.id+':handoff',source:round.sourceTaskId,sourceMode:round.sourceTeam?'team':'bridge',text:'已接续上下文 · 查看来源对话 ↗'});
+    if(round.teamKind){
+      if(round.teamKind==='room'&&round.sourceTaskId)add('assignment','Agent One','共享记录',round.assignment,round.created);
+      else if(round.resumedFrom)add('assignment','Agent One','断点续作','已从中断的位置继续，已保留原项目，执行权限以本轮设置为准。',round.created);
+    }else if(round.resumedFrom)add('assignment','桥接','断点续作',round.assignment,round.created);
     else if(round.review==='branch')add('assignment','桥接','只读分支','以下是分支创建时保留的共享文字。当前项目文件仍为实时版本。\n\n'+round.assignment,round.created);
     else if(round.parent)add('assignment','桥接','返工','沿用上一轮的项目、权限和验收条件。',round.created);
     else if(round.assignment?.startsWith('User joined the discussion. Respond to their message within the same scope and permissions:'))add('assignment','桥接','继续讨论','已在原会话开启新一轮。',round.created);
@@ -368,26 +376,27 @@ function chatRows(rounds){
       (round.assignment||'未保存指令')+(round.summaryOnly && round.assignment?.length===160?'…':''),round.created,round.assignment||'未保存指令');
     attach(inputs.filter(f=>!f.steer),'inputs');
     let previous;
+    const lastProgress=round.messages.findLastIndex(m=>m.kind==='progress');
     const later=[];
     for(const [position,message] of round.messages.entries()){
       const custom=Room.message(message);
       if(custom){
         const show=()=>{
-          add('forum:'+position,custom.who,custom.label,message.body,message.at);
+          add('forum:'+position,round.teamKind&&custom.who==='桥接'?'Agent One':custom.who,replyLabels.get(message.seq)||custom.label,message.body,message.at);
           Room.attach(rows.at(-1),round,custom.batch);
         };
         if(round.finished && message.at>=round.finished)later.push(show);else show();
         continue;
       }
-      if(['user','inbox','confirmed','undelivered','proposal'].includes(message.kind)){
-        const show=()=>{add('participant:'+position,message.kind==='proposal'?lead:'我',
-          ({user:'参与讨论',inbox:'投递中',confirmed:'验收',undelivered:'未确认投递',proposal:'复核意见'})[message.kind],message.body,message.at);
+      if(['user','inbox','confirmed','undelivered','proposal','revision'].includes(message.kind)){
+        const show=()=>{add('participant:'+position,['proposal','revision'].includes(message.kind)?lead:'我',
+          ({user:round.teamKind?'消息':'参与讨论',revision:'派发返工',inbox:'投递中',confirmed:'验收',undelivered:'未确认投递',proposal:'复核意见'})[message.kind],message.body,message.at);
           Room.attach(rows.at(-1),round,message.request);
         };
         if(round.finished && message.at>=round.finished)later.push(show);else show();
         continue;
       }
-      if(message.kind==='progress' && reverse && position===round.messages.length-1 && round.result===message.body)continue;
+      if(message.kind==='progress' && reverse && position===lastProgress && round.result?.trim()===message.body.trim())continue;
       if(['read','change','citation'].includes(message.kind)){
         add('message:'+position,worker,({read:'读取记录',change:'文件变更',citation:'来源说明'})[message.kind],message.body,message.at);
         continue;
@@ -405,21 +414,33 @@ function chatRows(rounds){
       add('files',worker,'成果文件','',round.finished,round.outputs.map(f=>f.path).join('\n'));
       attach(round.outputs.map((file,index)=>({...file,index})),'outputs');
     }
-    if(round.error || round.status==='interrupted')add('error','桥接',status(round),round.error||'任务已停止，已写入的文件会保留。',round.finished);
+    if(round.error || round.status==='interrupted')add('error',round.teamKind?'Agent One':'桥接',status(round),round.error||'任务已停止，已写入的文件会保留。',round.finished);
     if(round.proposal){
-      add('proposal',lead,(round.proposal.source==='cli'?'自动复核 · ':'')+(round.proposal.kind==='ready'?'申请验收':'需要你的意见'),round.proposal.evidence+
-      (round.review==='awaiting_user'?'\n\n'+(round.proposal.kind==='ready'?'你觉得可以验收了吗？':'接下来你希望怎么处理？'):''),round.proposal.at);
+      const direct=round.proposal.source==='direct',revision=round.proposal.source==='revision';
+      add('proposal',direct?'Agent One':lead,direct?'单助手 · 结果确认':revision?'复核 · 建议返工':(round.proposal.source==='cli'?'自动复核 · ':'')+(round.proposal.kind==='ready'?'申请验收':'需要你的意见'),round.proposal.evidence+
+      (!revision&&round.review==='awaiting_user'?'\n\n'+(round.proposal.kind==='ready'?'你觉得可以验收了吗？':'接下来你希望怎么处理？'):''),round.proposal.at);
       rows.at(-1).proposalId=round.proposal.id;
     }
     for(const show of later)show();
-    if(round.evidence && !round.proposal && round.evidence!=='用户提出了新的讨论意见。')add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
+    for(const c of round.consults||[]){
+      if(c.stage!=='working')continue;
+      for(const [agent,body] of Object.entries(c.streams||{}))
+        add('stream-'+c.id+'-'+agent,agentName(agent),c.planning===1?'方案草稿':'实时输出',body,c.created);
+    }
+    if(!round.teamKind && round.evidence && !round.proposal && round.evidence!=='用户提出了新的讨论意见。')add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
     if(round.choosing)rows.push({key:round.id+':choose',text:'等待你选择两位助手的模型、思考强度和角色。关闭窗口不会自动开始。'});
+    else if(round.teamKind&&round.gate==='retry')rows.push({key:round.id+':retry',text:'请补充缺失的材料或说明。发送后指挥方会重新规划。'});
+    else if(round.teamKind&&Room.busy(round))rows.push({key:round.id+':active',text:round.gate==='planning'?lead+' 正在拟定方案…':'正在收集只读意见…'});
     else if(round.status==='running' && !round.live && !round.messages.length)rows.push({key:round.id+':waiting',text:'正在等待 '+worker+' 返回进度…'});
-    if(round.review==='pending')rows.push({key:round.id+':pending',text:round.reviewing?lead+' 正在独立会话中只读复核。':worker+' 已返回结果，等待 '+lead+' 复核，你可以继续提意见。'});
+    if(round.review==='pending')rows.push({key:round.id+':pending',text:round.teamKind===round.worker?'正在整理单助手结果…':round.reviewing?lead+' 正在独立会话中只读复核。':worker+' 已返回结果，等待 '+lead+' 复核，你可以继续提意见。'});
   }
   return rows;
 }
 function roundRow(round,index){
+  if(round.teamKind){
+    const label=round.teamKind==='room'?'Team 会话':round.teamKind==='team'?(round.worker==='codex'?'Antigravity → Codex':'Codex → Antigravity'):'@'+agentName(round.worker);
+    return {key:round.id+':round',round:true,text:date(round.created)+'　'+(round.teamKind==='room'?'':'第 '+index+' 轮 · ')+label+(round.teamRetry?' · 返工 '+round.teamRetry:'')};
+  }
   return {key:round.id+':round',round:true,text:date(round.created)+'　 第 '+(index+1)+' 轮'+(round.parent?' · 返工':'')+(round.worker==='antigravity'?' · Codex → Antigravity':' · Antigravity → Codex')};
 }
 function expandEntry(node,closed){
@@ -433,7 +454,7 @@ function renderRow(row,node,previous){
   if(row.source){
     if(node)return;
     const link=el('button','blank',row.text);
-    link.onclick=()=>{link.blur();selectTask(row.source);};
+    link.onclick=()=>{link.blur();Team.switchMode(row.sourceMode,row.source);};
     return link;
   }
   if(!row.who){
@@ -493,6 +514,7 @@ function stickToLatest(){
 const atBottom=area=>area.scrollHeight-area.scrollTop-area.clientHeight<32;
 let known=new Set();
 function renderFeed(){
+  Team.draw(data.rounds.at(-1));
   const key=tab+':'+data.rounds[0].id;
   const reset=key!==viewKey;
   if(reset){
@@ -565,14 +587,29 @@ function duration(a,b){
   return a && b ? elapsed(b-a) : '—';
 }
 const metrics=Array.from($('timings').querySelectorAll('.metric b'));
+const timingLabels=metrics.map(n=>[n.previousElementSibling.textContent,n.parentElement.title]);
+const consultLabels=['讨论用时','排队','回复条数','首次回复','分析用时','参与助手'].map(s=>[s,'最近一次只读讨论 · '+s]);
 function drawTimings(round,now){
-  const {created,launching,started,firstOutput,finished,reviewed,phase}=round;
-  const end=finished || (round.status==='running'?now:null);
+  const discussion=round.teamKind==='room'?round.consults.at(-1):null;
+  const progress=discussion?.progress;
+  const {created,launching,started,firstOutput,finished,reviewed,phase}=discussion?{
+    created:discussion.created,launching:progress?.started,started:progress?.started,firstOutput:progress?.replies[0]?.at,
+    finished:discussion.finished,phase:discussion.stage}:round;
+  const live=discussion?['working','queued'].includes(discussion.stage):round.status==='running'&&!!created;
+  const end=finished || (live?now:null);
   const queueEnd=launching || (phase==='queued'?end:null);
   const startEnd=started || (phase==='starting'?end:null);
   const values=[duration(created,end),duration(created,queueEnd),duration(launching,startEnd),
     duration(started,firstOutput),duration(started,end),round.review==='pending'?'待复核':duration(finished,reviewed||(round.review==='awaiting_user'?now:null))];
-  const live=round.status==='running'&&!!created;
+  if(discussion){
+    values[2]=String(progress?.replies.length||0);
+    values[5]=new Set(progress?.replies.map(p=>p.assistant)).size+' 位';
+  }else if(round.teamKind==='room')values.fill('—');
+  const labels=discussion?consultLabels:timingLabels;
+  metrics.forEach((n,i)=>{
+    setText(n.previousElementSibling,labels[i][0]);
+    if(n.parentElement.title!==labels[i][1])n.parentElement.title=labels[i][1];
+  });
   const secs=live?Math.max(0,Math.floor((now-created)/1000)):0;
   const time=live?(secs>=60?Math.floor(secs/60)+' 分 ':'')+(secs%60)+' 秒':values[0];
   setText($('stepElapsed'),(live?'已运行 ':'用时 ')+time);
@@ -598,15 +635,22 @@ function eventRows(rounds,group){
   const rows=[];
   const actions={read:'读取文件',listFiles:'列出文件',search:'搜索项目'};
   rounds.forEach((round,index)=>{
+    const discussions=(round.consults||[]).map(c=>({
+      id:'consult-'+c.id,startedAt:c.created,endedAt:c.finished,consult:true,
+      status:({done:'completed',working:'inProgress'})[c.stage]||c.stage,
+      label:['只读提问','制定方案','交叉评审','接力讨论','并行分工'][c.planning]+' · '+
+        (c.activity?c.activity.split(',').map(agentName).join(' / '):c.recipient==='all'?(c.planning===1&&round.teamKind?agentName(round.worker==='codex'?'antigravity':'codex'):'两位助手'):agentName(c.recipient))
+    }));
+    if(round.teamKind==='room'&&rounds.length>1&&!discussions.length)return;
     if(group)rows.push(roundRow(round,index));
-    if(!round.activity.length)rows.push({key:round.id+':empty',text:'本轮暂时没有命令或文件变更。'});
-    const ordered=[...round.activity].sort((first,second)=>(first.startedAt||first.at)-(second.startedAt||second.at));
+    if(!round.activity.length&&!discussions.length)rows.push({key:round.id+':empty',text:'本轮暂时没有命令或文件变更。'});
+    const ordered=[...round.activity,...discussions].sort((first,second)=>(first.startedAt||first.at)-(second.startedAt||second.at));
     for(const [position,action] of ordered.entries()){
-      const running=action.status==='inProgress' && round.status==='running';
+      const running=action.status==='inProgress' && (action.consult||round.status==='running');
       const success=action.status==='completed' && (action.exitCode==null || action.exitCode===0);
       const failure=['failed','declined'].includes(action.status) || (action.exitCode!=null && action.exitCode!==0);
       rows.push({key:round.id+':event:'+(action.id??position), event:true,
-        state:failure?'failed':success?'ok':running?'working':'unknown',
+        state:failure?'failed':success?'ok':running?'working':action.status==='queued'?'waiting':'unknown',
         label:action.type==='fileChange'?'变更文件':action.label || actions[action.actions?.[0]] || '执行命令',
         start:action.startedAt,end:action.endedAt || (action.status!=='inProgress'?action.at:null),
         cost:action.durationMs,exit:action.exitCode,files:action.paths?.join('\n')||''});
@@ -626,10 +670,10 @@ function eventNode(row,node){
   const running=row.state==='working', cost=interval.lastChild;
   node.className='event '+row.state;
   setText(head.firstChild,row.label);
-  setText(head.lastChild,{failed:'失败',ok:'完成',working:'执行中',unknown:'未确认'}[row.state]);
+  setText(head.lastChild,{failed:'失败',ok:'完成',working:'执行中',waiting:'排队中',unknown:'未确认'}[row.state]);
   setText(interval.firstChild,(row.start?clock(row.start)+' – ':'')+(running?'现在':clock(row.end)||'未记录'));
   interval.title='开始 '+fullTime(row.start)+' · 结束 '+fullTime(row.end);
-  setText(cost,row.cost!=null?elapsed(row.cost):row.start?duration(row.start,row.end):elapsed(row.cost));
+  setText(cost,row.cost!=null?elapsed(row.cost):row.start&&(running||row.end)?duration(row.start,row.end):elapsed(row.cost));
   cost.title=row.start?'含调度在内的事件总耗时':'执行器报告的运行耗时，缺失时显示 —';
   if(running && row.start)cost.dataset.start=row.start;
   else delete cost.dataset.start;
@@ -706,7 +750,7 @@ function showDetails(round){
   if(detailRoundId!==round.id){
     detailRoundId=round.id;
     stepsOverride=undefined;
-    displayModels(!!round.choosing);
+    displayModels(!!round.choosing||round.teamKind==='room');
     $('inspector').scrollTop=0;
     $('criteriaReview').open=false;
     if(!reduced.matches&&!document.body.classList.contains('effects-off')){
@@ -720,22 +764,44 @@ function showDetails(round){
   badge.className=style(round);
   setText(badge,status(round));
   const worker=round.worker==='antigravity'?'Antigravity':'Codex';
-  stepCount.hidden=round.review==='branch';
+  const consult=round.teamKind==='room'?(round.consults.find(c=>c.stage==='working')||round.consults.at(-1)):null;
+  stepCount.hidden=round.review==='branch'||(round.teamKind==='room'&&!consult);
   const room=data.tasks.find(t=>t.id===round.id)?.room;
   const running=round.status==='running',reviewing=round.reviewing&&round.review==='pending';
   const stopped=['failed','interrupted'].includes(round.status);
   const wait=round.choosing?'待选模型':room?.paused?'已暂停':round.phase==='queued'&&!round.gate?'排队中':({authorize:'待授权',approve:'待确认',retry:'待重试',review:'待授权'})[round.gate];
-  const stage=running?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
-  const spin=!wait&&(running||reviewing);
+  let stage=running?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
+  let spin=!wait&&(running||reviewing);
   const steps=[['已派发任务',round.created],
     [round.started?worker+' 已启动':round.gate==='planning'?'正在讨论方案':'启动 '+worker,round.started],
     [round.status==='completed'?'已返回结果':running?'执行与反馈':'执行结束',round.finished],
     [round.reviewed?({accept:'验收通过',revise:'退回修改',blocked:'验收受阻'}[round.review]||'已验收'):needsInput(round)?'等待补充意见':round.review==='awaiting_user'?'人工验收':reviewing?'正在独立复核':'独立复核',round.reviewed]];
+  let failedAt=stopped?2:round.review==='blocked'?3:-1;
+  if(consult){
+    const done=consult.progress?.stages||[];
+    const phases=Team.phases(consult);
+    steps.splice(0,steps.length,['已收到问题',consult.created],...phases.map((label,i)=>[label,done[i]]));
+    if(consult.stage==='done')steps.at(-1)[1]??=consult.finished;
+    stage=consult.stage==='working'||consult.stage==='queued'?1+done.length:-1;
+    spin=consult.stage==='working'&&stage<steps.length;
+    failedAt=consult.stage==='failed'?Math.min(1+done.length,steps.length-1):-1;
+  }else if(round.teamKind==='team'){
+    const lead=commander(round.worker),plan=round.messages.findLast(m=>m.kind==='reply:all:'+lead&&(!round.started||m.at<=round.started));
+    const planned=!!round.launching||round.gate==='released';
+    stage=running?(planned?1:0):round.review==='pending'?2:round.review==='awaiting_user'?3:-1;
+    failedAt=stopped?(planned?1:0):-1;
+    spin=!wait&&(stage===0||stage===1||stage===2&&reviewing);
+    steps[0]=[round.gate==='retry'?'等待补充资料':agentName(lead)+(planned?' 已规划':' 规划'),planned?(plan?.at||round.launching):null];
+    steps[1]=[worker+(round.status==='completed'?' 已返回':' 执行'),round.finished];
+    steps[2]=[round.proposal?'已返回复核意见':agentName(lead)+' 复核',round.proposal?.at];
+    steps[3]=[round.review==='accept'?'验收通过':needsInput(round)?'等待补充意见':'人工验收',round.reviewed];
+  }else if(round.teamKind===round.worker)steps[3][0]=round.review==='accept'?'已确认结果':'人工确认结果';
   let completed=0;
+  stepNodes.forEach((node,i)=>{node.hidden=i>=steps.length;});
   steps.forEach(([label,at],index)=>{
     const node=stepNodes[index];
-    const failed=index===2&&stopped||index===3&&round.review==='blocked';
-    const state=failed?'failed':index===3&&round.review==='revise'?'pending':at?'ok':index===stage?(spin?'current':'waiting'):'future';
+    const failed=index===failedAt;
+    const state=failed?'failed':stopped&&index>failedAt?'future':index===3&&round.review==='revise'?'pending':at?'ok':index===stage?(spin?'current':'waiting'):'future';
     if(state==='ok')completed++;
     // Keep the same spinner running across monitor snapshots.
     if(node.dataset.state!==state){
@@ -746,7 +812,7 @@ function showDetails(round){
     }
     setText(node.children[0],failed?'×':state==='ok'?'✓':state==='pending'?'↩':'');
     setText(node.children[1],failed?status(round):label);
-    setText(node.children[2],clock(at)||(index===stage?(wait||(spin?'进行中':round.review==='pending'?'待复核':'待确认')):'—'));
+    setText(node.children[2],clock(at)||(index===stage?(wait||(spin?'进行中':consult?'排队中':round.review==='pending'?'待复核':'待确认')):'—'));
     node.title=label+(at?' · '+fullTime(at):'');
   });
   $('state').classList.toggle('inProgress',spin&&stage>=0);
@@ -754,10 +820,13 @@ function showDetails(round){
   $('stepRing').style.strokeDashoffset=String(100-completed/steps.length*100);
   drawTimings(round,Date.now());
   const legacy=round.review==='pending' && !round.reviewDueAt && round.finished;
-  $('requestReview').hidden=!legacy;
+  const retryReview=round.teamKind==='team'&&round.review==='awaiting_user'&&needsInput(round);
+  $('requestReview').hidden=!legacy&&!retryReview;
+  setText($('requestReview'),retryReview?'重新只读复核':'请求一次只读复核');
   $('resumeBtn').hidden=!stopped;
   syncSteps();
-  const hint=round.choosing?'请点击顶部「选择模型」，确认后继续。':round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
+  const hint=round.teamKind==='room'?(discussing(round)?'只读讨论中，结果会按到达顺序显示。':round.consults.length?'可以继续讨论，或发给 @Team 进入执行流程。':'等待你发送任务。可直接输入，或 @ 指定助手。'):
+    round.teamKind===round.worker&&round.review==='pending'?'单助手模式，无独立复核。':round.choosing?'请点击顶部「选择模型」，确认后继续。':round.review==='branch'?'本分支仅用于只读讨论，不会修改项目或验收原任务。':legacy?'旧任务保留原状态。可请求指挥方 CLI 只读复核一次，会使用模型额度。':round.review==='pending' && round.reviewDueAt
     ? (round.reviewing?'正在自动只读复核，完成后仍需你确认。':round.reviewDueAt<=Date.now()?'等待后台只读复核。':'若指挥方未跟进，预计 '+clock(round.reviewDueAt)+' 自动只读复核一次。')
     : needsInput(round)?'复核遇到阻碍，请查看反馈并补充意见。':hints[round.review];
   $('hint').hidden=!hint;
@@ -771,16 +840,19 @@ function showDetails(round){
   setText(modelChip.lastChild,'下一轮 · '+(nextChoice?.model||'CLI 默认')+(nextChoice?.effort?' · '+nextChoice.effort:''));
   modelChip.title='下一轮执行方：'+selectedModel(next,nextChoice)+(nextChoice?.effort?' · '+nextChoice.effort:'')+'；点击调整';
   const lead=commander(round.worker), leadChoice=round.roundModels?.[lead], execChoice=round.roundModels?.[round.worker];
-  showModel(currentMeta[0],lead,leadChoice?.model||(round.choosing?'待选择':'未记录'),leadChoice?.effort||'未报告','本轮所选配置');
+  const single=round.teamKind===round.worker;
+  setText(currentMeta[0].name.nextElementSibling,single?'待命':'指挥');
+  showModel(currentMeta[0],lead,single?'本轮未调用':leadChoice?.model||(round.choosing?'待选择':'未记录'),single?'—':leadChoice?.effort||'未报告','本轮所选配置');
   showModel(currentMeta[1],round.worker,round.model==='Antigravity CLI'?'未报告型号':round.model||execChoice?.model||(round.status==='running'?'等待启动':'未记录'),
     round.effort||execChoice?.effort||'未报告',modelDescription(round));
-  [round.mode==='read-only'?'只读':'工作区可写','第 '+data.rounds.length+' 轮',
+  [(round.teamKind==='room'?room.team_mode:round.mode)==='read-only'?'只读':'工作区可写',round.teamKind==='room'?'尚未执行':'第 '+(data.rounds.length-(round.teamKind?1:0))+' 轮',
     round.created?fullTime(round.created).split('.')[0]:'—',
-    round.finished?fullTime(round.finished).split('.')[0]:(round.status==='running'?'进行中':'—')].forEach((value,index)=>setFact(metaNodes[index],value));
+    round.teamKind==='room'?'—':round.finished?fullTime(round.finished).split('.')[0]:(round.status==='running'?'进行中':'—')].forEach((value,index)=>setFact(metaNodes[index],value));
   criteria(round);
-  const reviewText=round.proposal?.evidence||round.evidence||'本轮暂无独立复核意见。';
+  setText($('criteriaReview').querySelector('h4'),round.teamKind==='room'?'验收说明':single?'单助手结果':'独立复核意见');
+  const reviewText=round.teamKind==='room'?'只读讨论不触发验收。选择 @Team 派单后，指挥方会独立复核，最终由你确认。':round.proposal?.evidence||round.evidence||'本轮暂无独立复核意见。';
   const reviewArea=$('criteriaReviewText'),reviewState=$('criteriaReviewState');
-  setText(reviewState,status(round));reviewState.className=style(round);
+  setText(reviewState,round.teamKind==='room'?'未派单':status(round));reviewState.className=round.teamKind==='room'?'':style(round);
   if(reviewArea.dataset.rendered!==reviewText){
     if(protectedNode(reviewArea))deferred=true;
     else{rich(reviewArea,reviewText);reviewArea.dataset.rendered=reviewText;}
@@ -875,23 +947,26 @@ function showComposer(round){
   }
   Room.composer(round);
   const ready=round.review==='awaiting_user' && round.proposal?.kind==='ready';
-  $('composer').hidden=round.choosing||!['branch','working','pending','awaiting_user','accept'].includes(round.review);
+  $('composer').hidden=round.choosing||(!round.teamKind&&!['branch','working','pending','awaiting_user','accept'].includes(round.review));
   const confirm=isApproval(round,input.value.trim());
   if(ready && seenReview===undefined)seenReview=round.proposal.id;
   const stale=ready && !canApprove(round);
   $('seeReview').hidden=!stale;
-  $('approve').hidden=!ready || confirm || stale;
-  const sending=Room.busy(round)||round.messages.some(m=>m.kind==='inbox');
-  $('approve').disabled=Room.hasFiles(round.id)||stale || posting || sending || !!input.value.trim();
+  $('approve').hidden=!ready || confirm || stale || Room.busy(round);
+  const sending=(!round.teamKind&&Room.busy(round))||round.messages.some(m=>m.kind==='inbox');
+  $('approve').disabled=Room.busy(round)||Room.hasFiles(round.id)||stale || posting || sending || !!input.value.trim();
   const draft=confirm?null:Room.prepareMessage(round);
-  $('say').disabled=posting||sending||(confirm?stale:!draft.text);
+  $('say').disabled=posting||sending||(confirm?stale||Room.busy(round):!draft.text);
   setText($('say').lastChild,confirm?'发送并验收':'发送');
   const hint=draft?.error
-    || ($('recipient').value==='@互审 '&&'双方独立回答再互审 · 4 次只读调用')
+    || (!round.teamKind&&$('recipient').value==='@互审 '&&'双方独立回答再互审 · 4 次只读调用')
+    || (Room.busy(round)&&round.gate==='planning'&&'指挥方规划中，可补充要求')
     || (Room.busy(round)&&'只读讨论中') || (sending&&'投递中')
+    || (round.teamKind&&round.review==='incomplete'&&!input.value.trim()&&'直接发送新任务，或从断点续作')
     || (round.reviewing&&'只读复核中') || (stale&&'请先核对复核意见')
     || (confirm&&'发送后将通过本轮验收') || (round.review==='accept'&&'已验收，发送可继续讨论')
     || (ready&&'等你确认') || (round.proposal?.kind==='blocked'&&'需要你的意见')
+    || Team.guidance(round,Room.addressing().match?.[1].toLowerCase())
     || (round.status==='running'?'讨论中':'已返回结果');
   setText($('discussionStatus'),hint);
 }
@@ -920,12 +995,12 @@ input.oninput=()=>{
   input.style.height=Math.min(input.scrollHeight,116)+'px';
 };
 $('requestReview').onclick=async()=>{
-  const taskId=data?.rounds.at(-1)?.id;
+  const last=data?.rounds.at(-1),taskId=last?.id;
   if(!taskId)return;
   $('requestReview').disabled=true;
   try{
     const response=await fetch('/discussion',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({taskId,action:'requestReview'})});
+      body:JSON.stringify({taskId,action:last.teamKind?'retryReview':'requestReview',proposalId:last.proposal?.id})});
     if(!response.ok)throw Error((await response.json()).error||'请求失败，请刷新后重试。');
     toast('已请求只读复核');
     if(editing===taskId)selectTask(taskId);
@@ -935,7 +1010,7 @@ $('requestReview').onclick=async()=>{
 async function submitDiscussion(confirm){
   if(posting || !data)return;
   const round=data.rounds.at(-1);
-  if(Room.busy(round))return;
+  if(!round||Room.busy(round)&&(!round.teamKind||confirm||isApproval(round,input.value.trim())))return;
   if(editing!==round.id||round.messages.some(m=>m.kind==='inbox'))return;
   const text=input.value.trim();
   if(confirm&&(text||Room.hasFiles(round.id)))return;
@@ -948,8 +1023,9 @@ async function submitDiscussion(confirm){
   input.readOnly=true;
   showComposer(round);
   try{
+    const expectedTeam=round.teamKind?Team.room():undefined;
     const response=await fetch('/discussion',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({...retry,files:await Room.files(round.id),action:confirm?'confirm':'message',proposalId:confirm?seenReview:undefined})});
+      body:JSON.stringify({...retry,expectedTeam,files:await Room.files(round.id),action:confirm?'confirm':'message',proposalId:confirm?seenReview:undefined})});
     const result=await response.json();
     if(!response.ok || !result.taskId)throw Error(result.error||'发送失败，请刷新后重试。');
     retry=null;
@@ -984,7 +1060,7 @@ function draw(){
     deferred=true;
     return;
   }
-  $('empty').hidden=!!round;
+  Team.draw(round);
   $('workspace').hidden=!round;
   $('heading').hidden=!round;
   $('workspaceLabel').hidden=false;
@@ -1034,13 +1110,20 @@ async function poll(){
   const version=generation;
   fetching=true;
   try {
-    const response=await fetch('/api?task='+encodeURIComponent(requested)+'&q='+encodeURIComponent($('search').value.trim()),{
+    const response=await fetch('/api?mode='+Team.mode+'&task='+encodeURIComponent(requested)+'&q='+encodeURIComponent($('search').value.trim()),{
       headers:{Authorization:'Bearer '+token,...(etag?{'If-None-Match':etag}:{})},signal:AbortSignal.timeout(5000)});
     if(version!==generation)return;
     if(response.status!==304 && !response.ok)throw new Error(response.status===401?'请从本机启动器重新打开监看页。':'连接失败');
     if(response.status!==304){
       const incoming=await response.json();
       if(version!==generation)return;
+      if(Team.initializeProfile(incoming.teamConfig))return;
+      const latest=incoming.rounds.at(-1);
+      if(!posting&&latest?.teamKind&&editing&&latest.id!==editing&&incoming.rounds.some(r=>r.id===editing)){
+        if(input.value&&!loadDraft(latest.id))saveDraft(latest.id,input.value);
+        Room.carry(editing,latest.id);
+        saveDraft(editing,'');
+      }
       data=incoming;
       draw();
       etag=response.headers.get('ETag');
@@ -1102,6 +1185,7 @@ function selectTask(id){
   }
   drawer(false);
   requested=id;
+  writeSetting('sessionStorage','agentOne.last.'+Team.mode,id);
   etag='';
   setFollow(true);
   pause(false);
@@ -1178,4 +1262,5 @@ $('effects').onclick=()=>{
   writeSetting('localStorage','bridges.effects',effectsEnabled?'on':'off');
   toast(effectsEnabled?'界面动效已开启':'界面动效已关闭');
 };
+Team.setup();
 poll();

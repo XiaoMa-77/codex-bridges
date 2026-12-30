@@ -4,6 +4,7 @@ import {idPattern} from './protocol.mjs';
 
 // Each print request runs one turn. Follow-ups use the exact native conversation.
 export async function agyTurn(executable,job,prompt,onInit,onText,onAction){
+  job.signal?.throwIfAborted();
   const deny=['mcp(*)'];
   if(job.mode==='read-only')deny.push('write_file(*)','command(*)','execute_url(*)');
   const settings={permissions:{deny},toolPermission:'request-review'};
@@ -15,7 +16,7 @@ export async function agyTurn(executable,job,prompt,onInit,onText,onAction){
   }
   if(job.threadId)args.push('--conversation',job.threadId);
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^CODEX_|^OPENAI_/i.test(k)));
-  const child=spawn(executable,args,{cwd:job.project,env,windowsHide:true});
+  const child=spawn(executable,args,{cwd:job.project,env,windowsHide:true,signal:job.signal});
   job.child=child;
   let result,diagnostic='',init=false,spawnError;
   const closed=new Promise(resolve=>child.once('close',resolve));

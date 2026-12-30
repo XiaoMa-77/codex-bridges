@@ -1,0 +1,115 @@
+/* Team and native Bridge share the workspace, typography and inspector. */
+#modeSwitch{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:color-mix(in srgb,var(--raised) 80%,transparent);border:1px solid var(--edge);padding:3px;border-radius:13px;margin-bottom:12px;flex:none}
+#modeSwitch button,#newTeam,.teamPrimary,.folderRow{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;font-weight:600;transition:background .18s,color .18s,transform .18s,box-shadow .18s}
+#modeSwitch button{min-width:0;padding:8px 2px;border:0;background:transparent;color:var(--muted);font-size:13px;white-space:nowrap}
+#modeSwitch svg,#newTeam svg,.teamPrimary svg,.folderRow svg{height:17px;width:17px;flex:none;stroke:currentColor;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#modeSwitch button:hover{color:var(--ink)}
+#modeSwitch [aria-pressed=true]{background:var(--panel);box-shadow:0 2px 7px #172b5014;color:var(--accent)}
+#newTeam,.teamPrimary,#folderPick{color:var(--on-accent);background:var(--accent);border:1px solid transparent;font-size:14px;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 14%,transparent);padding:10px 15px}
+#newTeam{width:100%;flex:none;margin-bottom:11px}
+#newTeam:hover,.teamPrimary:enabled:hover{transform:translateY(-1px);box-shadow:0 5px 16px color-mix(in srgb,var(--accent) 24%,transparent)}
+#teamEmpty,#teamStart{overflow:auto;min-height:0;flex:1;align-content:safe center;text-align:center;container-type:inline-size;padding:24px 20px;background:radial-gradient(ellipse 55% 48% at 50% 37%,color-mix(in srgb,var(--accent) 5%,transparent),transparent)}
+.teamIntro h2{font-size:clamp(22px,3.8cqi,30px);line-height:1.35;letter-spacing:-.03em;color:var(--ink);margin:22px auto 9px;font-weight:700}
+.teamIntro p{max-width:36em;margin:auto;color:var(--text);font-size:15px;line-height:1.8;text-wrap:pretty}
+.teamIntro>small{display:block;color:var(--muted);font-size:13px;margin:15px auto 0}
+.teamPrimary{margin:25px auto 0;padding:12px 22px;gap:16px;border-radius:14px;font-size:15px}
+.teamPrimary svg{transition:transform .2s}
+.teamPrimary:hover svg{transform:translateX(3px)}
+.teamConstellation{display:flex;align-items:center;justify-content:center;padding:8px 0}
+.teamConstellation img{width:57px;height:57px;padding:10px;border-radius:18px;background:var(--panel);border:1px solid var(--edge);box-shadow:0 9px 22px color-mix(in srgb,var(--accent) 12%,transparent)}
+.teamConstellation i{position:relative;display:block;width:75px;height:2px;background:linear-gradient(to right,var(--lead),var(--accent))}
+.teamConstellation i:after{content:"";position:absolute;top:50%;left:50%;width:8px;height:8px;background:var(--accent);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 4px var(--panel),0 0 0 5px var(--edge)}
+#teamRoutes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:570px;gap:10px;margin:24px auto 0}
+.teamRoute{display:grid;grid-template-columns:30px minmax(0,1fr);gap:2px 12px;align-items:center;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--edge);background:var(--panel);box-shadow:0 3px 10px #142a4806;transition:transform .18s,background .18s,border-color .18s,box-shadow .18s}
+.teamRoute b{font-size:15px;color:var(--ink);font-weight:650}
+.teamRoute small{color:var(--muted);font-size:13px;line-height:1.55}
+.teamRoute img,.teamRoute span{width:30px;height:30px;grid-row:span 2;font-size:20px;font-weight:600;color:var(--accent);line-height:28px;text-align:center;border-radius:9px}
+.teamRoute span{display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 9%,var(--panel))}
+.teamRoute[data-route=all] span,.teamRoute[data-route=chat] span{color:var(--lead);background:color-mix(in srgb,var(--lead) 9%,var(--panel))}
+.teamRoute.isDefault{border-color:color-mix(in srgb,var(--accent) 32%,var(--edge));background:color-mix(in srgb,var(--accent) 4%,var(--panel))}
+.teamRoute:disabled{opacity:.55;cursor:not-allowed}
+.teamRoute:enabled:hover,.teamRoute:focus-visible{transform:translateY(-2px);border-color:var(--accent);box-shadow:var(--elevated)}
+#teamSetup,#teamExtra,#teamControls{font-size:14px;font-weight:600;color:var(--text)}
+#teamSetup{display:grid;gap:12px;margin-top:15px}
+.teamProjectLine>div,.teamChoices{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.teamChoices{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#teamSetup label,#teamControls label,#teamExtra label{display:grid;gap:5px;min-width:0}
+#teamSetup .teamProjectLine label{margin-bottom:5px}
+#teamProject,#teamSetup select,#teamControls select,#teamExtra select,#folderSearch,#teamCriteria{width:100%;min-width:0;height:41px;padding:8px 12px;font:inherit;font-size:14px;font-weight:500;border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:10px}
+#teamBrowse,#folderBack{background:var(--raised);color:var(--accent);font-size:14px;border-radius:10px;padding:6px 15px}
+#teamExtra{margin-top:13px}
+#teamExtra summary{cursor:pointer;color:var(--muted);font-weight:550;padding:8px 0}
+#teamLimitNote{font-weight:500;color:var(--accent);font-size:13px;margin-left:10px}
+#teamCriteria{height:auto;min-height:58px;resize:vertical;margin:6px 0}
+#teamExtra label:last-child{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#teamLimit{width:auto}
+#teamControls label{margin-top:10px}
+#modelDialog.teamSetup{padding-block:21px}
+#modelDialog.teamSetup #modelRoleLabel{margin:10px 0 12px}
+#modelDialog.teamSetup .modelCard{padding:14px 16px}
+#modelDialog.teamSetup .modelCard label{margin-top:8px}
+#modelDialog.teamSetup .modelCard small{margin-top:6px}
+#modelDialog.teamSetup #modelStatus{margin:6px 0 11px;color:var(--muted)}
+#modelDialog.teamSetup #modelStatus.error{color:var(--failure)}
+#folderPicker{width:min(580px,94vw);max-height:90dvh}
+#folderPicker .buttons{justify-content:flex-end}
+#folderPicker .teamPrimary{margin:0}
+.folderHead{display:flex;align-items:center;gap:14px;margin-bottom:15px}
+#folderBack{flex:none}
+#folderPath{overflow-wrap:anywhere;color:var(--text);font-size:14px;max-height:90px;overflow:auto}
+#folderList{height:min(36dvh,325px);overflow-y:auto;margin:10px 0;scrollbar-gutter:stable}
+#folderList .folderRow{width:100%;padding:10px 12px;justify-content:flex-start;background:transparent;border:0;color:var(--ink);text-align:left;font-size:14px;font-weight:500}
+#folderList .folderRow:hover,#folderList .folderRow:focus-visible{background:var(--raised)}
+.folderRow svg{color:var(--accent)}
+.folderRow span:first-of-type{overflow-wrap:anywhere}
+.folderRow span:last-child{margin-left:auto;color:var(--muted);font-size:18px}
+#composer #teamStop{color:var(--failure);background:color-mix(in srgb,var(--failure) 8%,transparent);display:inline-flex;align-items:center;gap:5px;flex:none;padding-inline:10px}
+#teamStop svg{width:15px;height:15px;fill:currentColor}
+#composer #teamStop:hover{background:color-mix(in srgb,var(--failure) 15%,transparent)}
+@container(max-width:500px){
+  #teamRoutes{gap:8px;margin-top:16px}
+  #teamRoutes .teamRoute{padding:12px 8px;gap:4px 8px;grid-template-columns:24px minmax(0,1fr)}
+  .teamRoute img,.teamRoute span{width:24px;height:24px;grid-row:auto;line-height:23px}
+  .teamRoute small{grid-column:1/-1;font-size:12px}
+  .teamRoute b{font-size:13px}
+  .teamConstellation img{width:42px;height:42px;padding:7px;border-radius:13px}
+}
+@container(max-width:890px){#composer #teamStop span{display:none}}
+@container(max-width:640px){#composer #teamStop{grid-area:2/3;justify-self:end}}
+@media(max-width:570px){
+  #teamStart{padding:16px 12px}.teamIntro h2{margin:10px auto 6px}.teamIntro p{font-size:13px}
+  #modelDialog.teamSetup{padding:15px}
+  .teamChoices{grid-template-columns:minmax(0,1fr);gap:8px}
+  #teamSetup label,#teamExtra label{font-size:13px}
+  #teamLimitNote{display:block;margin:4px 0 0}
+}
+#scope{--slot:1}
+@media(max-height:850px) and (min-width:761px){
+  #teamStart{padding-block:10px}
+  #teamStart h2{margin-top:9px;margin-bottom:5px;font-size:23px}
+  #teamStart .teamConstellation img{width:43px;height:43px;padding:7px;border-radius:13px}
+  #teamRoutes{margin-top:14px;gap:8px}
+  .teamRoute{padding:10px 12px}
+}
+@media(max-height:765px) and (min-width:761px){
+  #teamStart .teamConstellation{display:none}
+  #teamStart p{font-size:13px}
+}
+@media(max-height:790px){
+  #sidebar h1{height:55px}#modeSwitch,#newTeam{margin-bottom:7px}#modeSwitch button,#newTeam{padding-block:6px}
+  #modelDialog.teamSetup{padding-block:14px}#modelDialog.teamSetup #teamSetup{gap:7px;margin-top:8px}
+  #modelDialog.teamSetup .modelCard{padding:10px 13px}#modelDialog.teamSetup .modelCard label{margin-top:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.effects-off,.still) .teamConstellation i:after{animation:linkPulse 3.6s ease-in-out infinite}
+  body:not(.effects-off,.still) .teamRoute{animation:cardIn .33s var(--ease-ui) backwards}
+}
+@keyframes linkPulse{0%,100%{left:16%;background:var(--lead)}50%{left:84%;background:var(--accent)}}
+@keyframes cardIn{from{opacity:0;transform:translateY(6px)}}
+
+#modeSwitch button{position:relative}
+#modeSwitch button.hasActivity:after{content:"";position:absolute;right:5px;top:5px;background:var(--active);width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 2px var(--panel)}
+#folderNew{display:flex;gap:8px;margin:0 0 12px}
+#folderNew input{min-width:0;flex:1}
+#folderNew button,#folderAdd{flex:none;color:var(--accent);font-size:13px}
+#folderAdd{margin-right:auto}

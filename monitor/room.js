@@ -2,7 +2,7 @@
 
 const Room=(()=>{
   const staged=new Map(), notices=new Map();
-  const names={codex:'Codex',antigravity:'Antigravity',all:'全部','互审':'互审'};
+  const names={codex:'Codex',antigravity:'Antigravity',all:'全部','互审':'互审',team:'Team','讨论':'讨论','分工':'分工'};
   const modes={fast:'快速执行',plan:'先讨论后执行',independent:'双方独立分析',strict:'严格监督',discuss:'纯讨论'};
   const gates={authorize:'授权只读分析',planning:'正在讨论方案',plan:'方案排队中',approve:'确认方案并执行',review:'允许复核',retry:'重新分析',released:'等待执行'};
   const current=()=>data?.rounds?.at(-1);
@@ -36,15 +36,18 @@ const Room=(()=>{
     const r=current();
     if(!r||$('controls').open&&dialogTask!==r.id)return;
     try{
-      await post('configure',{field,value,sequence:r.messages.at(-1)?.seq??null});
+      await post('configure',{field,value,previous:field==='team_mode'?room().team_mode:undefined,sequence:r.messages.at(-1)?.seq??null});
       if(field==='archived')$('controls').close();
       selectTask(r.id);
       toast(field==='workflow'?'已设置下次派单的协作模式':'已更新');
-    }catch(e){toast(e.message);}
+    }catch(e){if(field==='team_mode')$('teamAccess').value=room().team_mode;toast(e.message);}
   }
   function message(m){
     const [kind,to,source]=m.kind.split(':');
-    if(kind==='ask')return {who:'我',label:'@'+names[to]+' · 只读讨论',batch:source};
+    if(kind==='ask'){
+      const target=m.body.startsWith('【双助手互审】')?'互审':m.body.startsWith('【并行分工】')?'分工':m.body.startsWith('【接力讨论】')?'讨论':names[to];
+      return {who:'我',label:'@'+target+' · 只读讨论',batch:source};
+    }
     if(kind==='reply')return {who:names[source],label:to==='all'?'共同讨论':'定向回复'};
     const label={restore:'版本恢复',control:'协作设置',consultError:'讨论中断'}[kind];
     if(label)return {who:'桥接',label};
@@ -85,7 +88,7 @@ const Room=(()=>{
   }
   function addressing(){
     const prefix=input.value.match(/^\s*(?:>[^\n]*(?:\n|$)\s*)*/)[0];
-    const match=input.value.slice(prefix.length).match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
+    const match=input.value.slice(prefix.length).match(/^[@＠](Codex|Antigravity|全部|所有人|互审|all|Team|讨论|分工)(?:\s+|[，,:：]\s*|(?=[\u3400-\u9fff])|$)/i);
     return {prefix,match};
   }
   // Both the button and keyboard submission must validate the same draft.
@@ -96,6 +99,7 @@ const Room=(()=>{
     }
     const {prefix,match}=addressing();
     const reply=input.value.slice(prefix.length);
+    if(!r.teamKind&&match&&['team','讨论','分工'].includes(match[1].toLowerCase()))return {error:'请先切换至 Team 模式'};
     if(!match&&/^[@＠]/.test(reply))return {error:'请选择有效的接收方'};
     const question=reply.slice(match?.[0].length||0).trim().replace(/^(?:>[^\n]*(?:\n|$)\s*)+/,'');
     if(!question&&files){
@@ -109,8 +113,10 @@ const Room=(()=>{
     const list=staged.get(r.id)||[];
     const {match}=addressing();
     const who=match?.[1].toLowerCase();
+    const target=Team.receiver(r,who);
+    if(!r.teamKind)input.placeholder='输入消息，@ 助手 或添加附件…';
     $('recipient').value=match?'@'+(names[who]||'全部')+' ':'';
-    $('recipient').options[0].textContent=names[r.status==='running'?r.worker:(data.nextWorker||r.worker)]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
+    if(!r.teamKind)$('recipient').options[0].textContent=names[r.status==='running'?r.worker:(data.nextWorker||r.worker)]+(r.gate||r.workflow==='discuss'?' · 讨论':' · 执行');
     $('recipient').disabled=$('attachFile').disabled=posting;
     AgentSelect.sync($('recipient'));
     const hold=$('hold'),paused=!!room().paused;
@@ -119,7 +125,7 @@ const Room=(()=>{
     hold.title=hold.lastChild.textContent;
     hold.setAttribute('aria-label',hold.title);
     const trigger=$('recipient-trigger');
-    if(trigger)trigger.dataset.agent=match?who:(r.status==='running'?r.worker:(data.nextWorker||r.worker));
+    if(trigger)trigger.dataset.agent=target||who||(r.status==='running'?r.worker:(data.nextWorker||r.worker));
     $('picked').hidden=!list.length;
     $('picked').replaceChildren(...list.map((file,i)=>{
       const b=el('button');b.type='button';b.disabled=posting;
@@ -132,6 +138,7 @@ const Room=(()=>{
   }
   function stats(){
     const prefs=room(),rounds=data.rounds;
+    const turns=rounds.filter(r=>r.teamKind!=='room').length;
     let tokens=0,reported=false,count=rounds.length,repeat=0;
     const recent=[];
     for(const r of rounds){
@@ -140,15 +147,15 @@ const Room=(()=>{
       for(const text of [r.result,...r.messages.filter(m=>m.kind.startsWith('reply:')).map(m=>m.body)]){
         if(!text)continue;
         const key=text.replace(/\s/g,'').toLowerCase();
-        repeat=recent.slice(-4).includes(key)?repeat+1:0;
+        repeat=key.length>=12&&recent.slice(-4).includes(key)?repeat+1:0;
         recent.push(key);
       }
     }
     const warnings=[];
     if(prefs.budget&&tokens>=prefs.budget*prefs.warning/100)warnings.push('已达用量提醒线');
-    if(prefs.rounds&&rounds.length>=prefs.rounds)warnings.push('已达轮次提醒线');
+    if(prefs.rounds&&turns>=prefs.rounds)warnings.push('已达轮次提醒线');
     if(repeat)warnings.push(repeat>=2?'连续重复，建议暂停检查':'近期意见重复');
-    const usage=rounds.length+' 轮 · '+(count-rounds.length)+' 次讨论 · '+(reported?tokens.toLocaleString()+' Token（已报告）':'Token 未报告');
+    const usage=turns+' 轮 · '+(count-rounds.length)+' 次讨论 · '+(reported?tokens.toLocaleString()+' Token（已报告）':'Token 未报告');
     return {usage,warnings};
   }
   function presence(r){
@@ -158,13 +165,15 @@ const Room=(()=>{
       if(r.choosing)return [who==='me'?'待选模型':'尚未启动'];
       const call=r.consults?.find(c=>c.stage==='working'&&c.activity?.split(',').includes(who));
       if(!connected)return [paused?'已暂停刷新':'连接中断'];
-      if(call)return ['只读讨论',call.created];
-      if(who==='me')return [r.gate?'等待决策':r.review==='awaiting_user'?'等待确认':'可参与',r.messages.findLast(m=>['user','confirmed'].includes(m.kind)||m.kind.startsWith('ask:'))?.at];
+      if(call)return [r.teamKind&&call.planning===1?'正在规划':'只读讨论',call.created];
+      if(who==='me')return [r.gate&&['retry','approve','authorize','review'].includes(r.gate)?'等待决策':r.review==='awaiting_user'?'等待确认':'可参与',r.messages.findLast(m=>['user','confirmed'].includes(m.kind)||m.kind.startsWith('ask:'))?.at];
       const answer=r.messages.findLast(m=>m.kind.endsWith(':'+who));
+      if(r.teamKind==='room')return answer?['已回复',answer.at]:['就绪'];
+      if(r.teamKind===r.worker&&who!==r.worker)return answer?['已回复',answer.at]:['本轮未调用'];
       if(who!==r.worker){
         if(r.reviewing)return ['正在复核'];
         if(answer&&answer.at>(r.proposal?.at||0))return ['已回复',answer.at];
-        return r.proposal?['已反馈',r.proposal.at]:['状态未知',r.created];
+        return r.proposal?['已反馈',r.proposal.at]:r.teamKind?['待复核']:['状态未知',r.created];
       }
       if(r.error&&/quota|rate limit|usage limit|额度|429/i.test(r.error))return ['额度或限流',r.finished];
       if(r.status!=='running')return [r.status==='completed'?'已返回':status(r),Math.max(answer?.at||0,r.finished||0)];
@@ -188,10 +197,10 @@ const Room=(()=>{
       }
       const role=who==='me'?'human':who===executor?'executor':'commander';
       item.dataset.role=role;
-      item.dataset.busy=String(['正在复核','只读讨论','修改文件','执行命令','使用工具','输出中','思考中','排队中','等待响应'].includes(state));
+      item.dataset.busy=String(['正在复核','正在规划','只读讨论','修改文件','执行命令','使用工具','输出中','思考中','排队中','等待响应'].includes(state));
       item.dataset.waiting=String(who==='me'&&['等待确认','等待决策'].includes(state));
       item.firstChild.className='avatar '+(who==='me'?'human':who===executor?'worker '+names[who]:'lead '+names[who]);
-      setText(item.children[1].lastChild,who==='me'?'决策':who===executor?'执行':'指挥');
+      setText(item.children[1].lastChild,who==='me'?'决策':who===executor?'执行':r.teamKind===r.worker?'待命':'指挥');
       setText(item.lastChild,text);item.title=(names[who]||'我')+' · '+text;
       if(participants.children[i]!==item)participants.insertBefore(item,participants.children[i]||null);
     }
@@ -204,7 +213,8 @@ const Room=(()=>{
       pressed($(key),!!prefs[key]);
     }
     const meter=$('meter');
-    setText(meter,[prefs.paused?'派单已暂停':modes[r.workflow]||'快速执行',usage,...warnings].join(' · '));
+    const kind=r.teamKind==='room'?'Team 会话':r.teamKind==='team'?r.teamRetry?'自动返工 '+r.teamRetry:'团队协作':r.teamKind?'单助手':modes[r.workflow]||'快速执行';
+    setText(meter,[prefs.paused?'派单已暂停':kind,usage,...warnings].join(' · '));
     meter.title=meter.textContent;meter.classList.toggle('warning',!!warnings.length);
     setText($('stats'),[usage,...warnings].join(' · '));
     $('gate').hidden=r.choosing||!r.gate;
@@ -223,7 +233,8 @@ const Room=(()=>{
   function transcript(){
     const lines=['# '+$('title').textContent,'导出时间 '+new Date().toLocaleString()];
     for(const [i,r] of data.rounds.entries()){
-      lines.push('## 第 '+(i+1)+' 轮 · '+status(r),'执行方 '+names[r.worker]+' · '+modes[r.workflow],r.criteria||'');
+      lines.push(r.teamKind==='room'?'## Team 会话':'## 第 '+(r.teamKind?i:i+1)+' 轮 · '+status(r),
+        '执行方 '+names[r.worker]+' · '+(r.teamKind?'Team 模式':modes[r.workflow]),r.criteria||'');
       for(const row of chatRows([r])){
         if(row.who)lines.push('### '+row.who+' · '+row.label+' '+(row.at?new Date(row.at).toLocaleString():''),row.text);
         if(row.files)lines.push(...row.files.map(f=>'- '+f.path+' · '+f.bytes+' B'));
@@ -393,6 +404,7 @@ const Room=(()=>{
     const t=data.tasks.find(t=>t.id===button.dataset.session);
     if(!t)return;
     menuTask=t;
+    $('teamHandoff').disabled=t.status==='running'||t.reviewing;
     const menu=$('sessionMenu');
     setText($('menuTitle'),t.title||project(t.project));
     for(const [key,label] of Object.entries({pinned:'置顶',starred:'收藏',archived:'归档'}))
@@ -543,6 +555,7 @@ const Room=(()=>{
       const action=e.target.dataset.sessionAction,t=menuTask;
       if(e.target===$('sessionMenu')||action)$('sessionMenu').close();
       if(!action)return;
+      if(action==='handoff')return Team.create(t);
       if(['rename','trash'].includes(action))return confirmSession(t,action);
       try{await post('configure',{field:action,value:!t.room?.[action]},t.id);refreshSessions();}
       catch(error){toast(error.message);}
@@ -565,6 +578,13 @@ const Room=(()=>{
     $('roomBtn').onclick=()=>{
       const r=current();
       dialogTask=r.id;
+      if(r.teamKind){
+        for(const option of $('teamDefault').options)option.disabled=!Team.available(option.value);
+        $('teamDefault').value=room().team_default;
+        $('teamRetries').value=room().team_limit;
+        $('teamAccess').value=room().team_mode||r.mode;
+        $('teamAccess').disabled=busy(r)||r.status==='running'||r.reviewing||!!room().paused;
+      }
       $('workflow').value=r.preference||r.workflow||'fast';
       hint();
       for(const k of ['budget','rounds','warning'])$(k).value=room()[k]??(k==='warning'?80:0);
@@ -578,6 +598,15 @@ const Room=(()=>{
       strict:'由你依次授权分析、执行、复核，最后确认验收。',
       discuss:'本项目后续任务只允许读取和讨论，不写入文件。'
     }[$('workflow').value]);}
+    $('teamDefault').onchange=()=>configure('team_default',$('teamDefault').value);
+    $('teamAccess').onchange=()=>{
+      const mode=$('teamAccess').value;
+      if(mode==='workspace-write'&&!confirm('允许此会话后续执行任务修改项目文件？只读讨论和复核仍然只读。')){
+        $('teamAccess').value=room().team_mode;return;
+      }
+      configure('team_mode',mode);
+    };
+    $('teamRetries').onchange=()=>configure('team_limit',Number($('teamRetries').value));
     $('workflow').onchange=()=>{hint();configure('workflow',$('workflow').value);};
     document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
     for(const k of ['pinned','starred','archived'])$(k).onclick=()=>configure(k,!room()[k]);
@@ -613,5 +642,8 @@ const Room=(()=>{
     $('pdf').onclick=()=>{$('printLog').textContent=transcript();$('controls').close();window.print();};
     window.addEventListener('beforeprint',()=>{if(current())$('printLog').textContent=transcript();});
   });
-  return {post,download,manage,binCount,drawBatch,batchMode,toggleBatch,include,search,draw,presence,message,attach,composer,prepareMessage,hasFiles,busy,files,clear:id=>staged.delete(id)};
+  function carry(from,to){
+    if(hasFiles(from)&&!hasFiles(to)){staged.set(to,staged.get(from));staged.delete(from);}
+  }
+  return {post,carry,addressing,download,manage,binCount,drawBatch,batchMode,toggleBatch,include,search,draw,presence,message,attach,composer,prepareMessage,hasFiles,busy,files,clear:id=>staged.delete(id)};
 })();

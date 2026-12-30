@@ -13,8 +13,11 @@ const ModelPicker=(()=>{
   let task,version=0,openWasChoosing=false;
   function open(round){
     const dialog=$('modelDialog'),start=$('modelStart'),status=$('modelStatus'),cards=$('modelCards');
-    const seq=++version,editing=round.choosing,pair={};
-    const worker=$('modelWorker'),roles={},savedModels=data.models==='pending'?null:data.models;
+    const seq=++version,editing=round.choosing,creating=!!round.creating,pair={};
+    dialog.classList.toggle('teamSetup',creating);
+    $('teamSetup').hidden=$('teamExtra').hidden=!creating;
+    $('modelProject').hidden=creating;
+    const worker=$('modelWorker'),roles={},savedModels=creating||data.models==='pending'?null:data.models;
     const before=data.nextWorker||round.worker;
     openWasChoosing=editing;
     worker.disabled=$('swapRole').disabled=false;
@@ -33,16 +36,17 @@ const ModelPicker=(()=>{
     };
     $('swapRole').onclick=()=>{worker.value=worker.value==='codex'?'antigravity':'codex';worker.onchange();};
     task=round.id;
-    shown.add(task);
+    if(!creating)shown.add(task);
     const selected=data.tasks.find(t=>t.id===task);
-    setText($('modelProject'),(selected.title||project(selected.project))+' · '+selected.project);
-    setText($('modelTitle'),editing?'选择会话模型与角色':'更换模型、思考强度与角色');
-    setText($('modelLater'),editing?'稍后选择':'关闭');
+    if(!creating)setText($('modelProject'),(selected.title||project(selected.project))+' · '+selected.project);
+    setText($('modelTitle'),creating?'新建 Team 会话':editing?'选择会话模型与角色':'更换模型、思考强度与角色');
+    setText($('modelLater'),creating?'取消':editing?'稍后选择':'关闭');
     const busy=round.status==='running';
-    setText(status,editing?'确认后启动任务；模型、强度和角色可随时调整。':busy?'当前轮继续执行，新设置下一轮生效，历史记录及原生窗口不受影响。':'新设置下一轮生效，原会话与历史记录保留。');
+    status.classList.remove('error');
+    setText(status,creating?'创建后在工作台发消息。调用助手会使用各自账号的额度。':editing?'确认后启动任务；模型、强度和角色可随时调整。':busy?'当前轮继续执行，新设置下一轮生效，历史记录及原生窗口不受影响。':'新设置下一轮生效，原会话与历史记录保留。');
     cards.replaceChildren();
     start.hidden=false;
-    setText(start,editing?'确认并继续':'保存设置');
+    setText(start,creating?'创建会话':editing?'确认并继续':'保存设置');
     start.disabled=true;
     $('modelLater').onclick=()=>dialog.close();
     function ready(){start.disabled=!Object.keys(names).every(agent=>pair[agent]!==undefined);AgentSelect.sync(worker);}
@@ -70,7 +74,7 @@ const ModelPicker=(()=>{
       async function load(){
         hint.hidden=false;hint.replaceChildren();
         try{
-          const list=await Room.post('models',{agent},round.id);
+          const list=await Room.post(creating?'teamCatalog':'models',{agent},round.id);
           if(seq!==version||!dialog.open)return;
           const options=list.options;
           model.replaceChildren(new Option('请选择模型',''),new Option('沿用本机 CLI 默认值','default'));
@@ -133,23 +137,30 @@ const ModelPicker=(()=>{
       if(start.disabled||task!==round.id)return;
       start.disabled=true;
       try{
+        if(creating){
+          const id=await round.submit(pair,worker.value);
+          if(version===seq){dialog.close();Team.opened(id);}
+          return;
+        }
         await Room.post(editing?'models':'modelSettings',editing?{pair,worker:worker.value}:{pair,worker:worker.value,expectedWorker:before,expectedModels:savedModels},round.id);
         if(version===seq){dialog.close();selectTask(round.id);toast(editing?'模型与角色已确认':'模型、思考强度与角色已保存，下一轮生效');}
-      }catch(e){if(version===seq){setText(status,e.message);ready();}}
+      }catch(e){if(version===seq){status.classList.add('error');setText(status,e.message);ready();}}
     };
     dialog.showModal();
   }
   function draw(round){
     const dialog=$('modelDialog'),btn=$('modelBtn');
     btn.hidden=!round;
+    if(dialog.open&&dialog.classList.contains('teamSetup'))return;
     if(dialog.open&&(round?.id!==task||openWasChoosing&&!round?.choosing))dialog.close();
     if(!round)return;
     const pending=round.choosing,current=round.worker,next=data.nextWorker||current;
-    setText(btn.lastChild,pending?'选择模型':next!==current?'角色已切换':'角色与模型');
+    const swapped=round.teamKind!==round.worker&&next!==current;
+    setText(btn.lastChild,pending?'选择模型':swapped?'角色已切换':'角色与模型');
     btn.title=pending?'选择两端模型和角色':(next===current?'当前执行方：':'下一轮执行方：')+names[next]+'；点击可随时更换模型、思考强度和角色';
-    btn.classList.toggle('pending',!!pending||next!==current);
+    btn.classList.toggle('pending',!!pending||swapped);
     btn.onclick=()=>open(round);
     if(round.choosing&&!shown.has(round.id)&&!document.querySelector('dialog[open]'))open(round);
   }
-  return {draw};
+  return {draw,open};
 })();

@@ -83,7 +83,8 @@ async function openExecutor(taskId) {
     pipeNames.push(String.raw`\\.\pipe\codex-bridges-${hash.digest('hex').slice(0,32)}`);
   }
   const pipe=pipeNames[0];
-  const role = process.env.CODEX_BRIDGES_CLIENT === 'desktop' ? 'desktop' : 'mcp';
+  const client=process.env.CODEX_BRIDGES_CLIENT;
+  const role=['desktop','workbench'].includes(client)?client:'mcp';
 
   function connect(target=pipe) {
     return new Promise((resolve, reject) => {

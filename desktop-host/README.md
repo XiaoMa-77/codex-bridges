@@ -1,5 +1,7 @@
 # Agent One Desktop
 
+Windows 桌面端与网页共享 **Team 模式** 和 **桥接模式**。打开左侧「Team 模式 → 新建会话」可直接派单。[使用说明](../docs/team.md)。
+
 原生 Windows 窗口通过 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) 直接加载同一套本机监看页面；不复制 HTML、CSS、JS，也不另建任务数据库。窗口适配高 DPI、大小调整、深浅主题、文件下载和动态特效。关闭桌面窗口不会停止模型任务。
 
 ## 安装
@@ -10,4 +12,4 @@
 
 ## 验证
 
-CodexBridges.exe --smoke <E盘测试目录> 检查真实内嵌页面是否连接到本机监看服务、显示正式标识和动态特效控件。普通启动不执行任何模型任务。只有本机已验证的环回地址可以在窗口内导航；打开 Codex 原会话使用受限的系统调用。
+运行 `CodexBridges.exe --smoke <非系统盘测试目录>`，检查 WebView2 能否连接本机工作台、加载应用标识和特效控件、切换至 Team 模式。独立测试配置会生成 `result.json`、`desktop-preview.png` 和 `team-preview.png`。截图可能含本地会话，请妥善保管。验证过程不会新建会话或发送指令。窗口内只加载已验证的本机服务。

@@ -62,7 +62,10 @@ function branch(db,row,point){
   const title='分支 · '+(topic(row.preview,row.project)||'独立讨论');
   db.prepare("INSERT INTO tasks(id,conversation_id,project,project_key,worker,mode,workflow,status,decision,owner,created,updated,finished,source_id,assignment,preview) VALUES(?,?,?,?,?,'read-only','discuss','completed','branch','monitor',?,?,?,?,?,?)")
     .run(id,id,row.project,row.project_key,row.worker,at,at,at,row.id,assignment,title);
-  if(existsSync(join(import.meta.dirname,'monitor-config.json'))||db.prepare('SELECT models FROM rooms WHERE id=?').get(row.conversation_id)?.models)
+  if(row.team_kind){
+    db.prepare("UPDATE tasks SET team_kind='room',decision='team',transport=?,workflow='fast',criteria=? WHERE id=?").run(row.transport,row.criteria,id);
+    db.prepare("INSERT INTO rooms(id,models,next_worker,team_default,team_limit,team_mode) SELECT ?,models,next_worker,'chat',0,'read-only' FROM rooms WHERE id=?").run(id,row.conversation_id);
+  }else if(existsSync(join(import.meta.dirname,'monitor-config.json'))||db.prepare('SELECT models FROM rooms WHERE id=?').get(row.conversation_id)?.models)
     db.prepare("INSERT INTO rooms(id,models) VALUES(?,'pending')").run(id);
   return {taskId:id};
 }

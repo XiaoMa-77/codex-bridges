@@ -17,29 +17,41 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: System.Reflection.AssemblyTitle("Agent One")]
 [assembly: System.Reflection.AssemblyProduct("Agent One")]
-[assembly: System.Reflection.AssemblyVersion("3.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.0.0.0")]
 
 internal static class Program {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int cmd);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    static string Caption(string root) {
+        try {
+            var path=Path.Combine(root,"bridge","monitor-config.json");
+            var config=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+            object preview;
+            if(config.TryGetValue("preview",out preview) && preview is bool && (bool)preview)return "Agent One · 4.0 本机验收版";
+        } catch {}
+        return "Agent One";
+    }
     [STAThread] static int Main(string[] args) {
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch(EntryPointNotFoundException) {}
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         string smoke=args.Length==2 && args[0]=="--smoke" ? Path.GetFullPath(args[1]) : null;
         string root=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."));
+        string caption=Caption(root);
         bool created;
         using(var single=new Mutex(true,"Local\\CodexBridges.Desktop."+root.ToLowerInvariant().GetHashCode().ToString("x8")+(smoke==null?"":".smoke"),out created)) {
             if(!created) {
-                IntPtr h=FindWindow(null,"Agent One");
-                if(h==IntPtr.Zero)h=FindWindow(null,"AgentBridge One");
-                if(h==IntPtr.Zero)h=FindWindow(null,"Codex Bridges");
+                IntPtr h=FindWindow(null,caption);
+                if(caption=="Agent One") {
+                    if(h==IntPtr.Zero)h=FindWindow(null,"AgentBridge One");
+                    if(h==IntPtr.Zero)h=FindWindow(null,"Codex Bridges");
+                }
                 if(h!=IntPtr.Zero){ShowWindowAsync(h,9);SetForegroundWindow(h);}
                 return 0;
             }
-            using(var window=new MonitorWindow(root,smoke)) { Application.Run(window); return window.ExitCode; }
+            using(var window=new MonitorWindow(root,smoke,caption)) { Application.Run(window); return window.ExitCode; }
         }
     }
 }
@@ -59,9 +71,9 @@ internal sealed class MonitorWindow : Form {
     bool ready,checking,closed;
     int missed;
     public int ExitCode {get;private set;}
-    public MonitorWindow(string installRoot,string smokeDirectory){
+    public MonitorWindow(string installRoot,string smokeDirectory,string caption){
         root=installRoot;smoke=smokeDirectory;
-        Text="Agent One"; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text=caption; Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen;
         MinimumSize=new Size(720,540);
         Rectangle area=Screen.PrimaryScreen.WorkingArea;
@@ -184,13 +196,20 @@ internal sealed class MonitorWindow : Form {
             Directory.CreateDirectory(smoke);
             string result="";
             for(int i=0;i<40;i++){
-                result=await view.CoreWebView2.ExecuteScriptAsync("(function(){return {connected:document.body.classList.contains('connected'),brand:document.querySelector('img.bridge')?.getAttribute('src'),effects:!!document.getElementById('effects'),title:document.title,workbench:['composer','state','criteria','metadata','timings','modelBtn'].every(id=>!!document.getElementById(id)),viewport:[innerWidth,innerHeight]}})()");
+                result=await view.CoreWebView2.ExecuteScriptAsync("(function(){return {connected:document.body.classList.contains('connected'),brand:document.querySelector('img.bridge')?.getAttribute('src'),effects:!!document.getElementById('effects'),title:document.title,workbench:['composer','state','criteria','metadata','timings','modelBtn','modeSwitch','teamBegin','teamStop','newTeam','teamSetup'].every(id=>!!document.getElementById(id)),viewport:[innerWidth,innerHeight]}})()");
                 if(result.Contains("\"connected\":true")&&result.Contains("brand.svg"))break;
                 await Task.Delay(250);
             }
             if(!result.Contains("\"connected\":true")||!result.Contains("brand.svg")||!result.Contains("\"effects\":true")||!result.Contains("\"workbench\":true")||!result.Contains("Agent One"))throw new Exception("Monitor UI not initialized: "+result);
             File.WriteAllText(Path.Combine(smoke,"result.json"),result,Encoding.UTF8);
+            File.WriteAllText(Path.Combine(smoke,"native-title.txt"),Text,Encoding.UTF8);
             using(var stream=File.Create(Path.Combine(smoke,"desktop-preview.png")))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            // The smoke profile never creates a room or calls an assistant.
+            string team=await view.CoreWebView2.ExecuteScriptAsync("(function(){document.querySelector('#modeSwitch [data-mode=team]').click();return document.body.dataset.mode==='team'&&!document.getElementById('newTeam').hidden;})()");
+            if(team!="true")throw new Exception("Team switch not available.");
+            await Task.Delay(900);
+            using(var stream=File.Create(Path.Combine(smoke,"team-preview.png")))await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+            await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#modeSwitch [data-mode=bridge]').click()");
             ExitCode=0;Close();
         }catch(Exception e){Fail(e.Message);}
     }

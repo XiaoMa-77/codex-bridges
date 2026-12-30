@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { verifyFiles } from './shared.mjs';
 import {runtime} from './notebook.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -23,6 +23,7 @@ export function openStore(stateDir) {
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
     for (const [name, type] of Object.entries({
+      team_kind:'TEXT',team_retry:'INTEGER DEFAULT 0',review_ticket:'TEXT',
       model_choices:'TEXT',native_thread:'TEXT',transport:'TEXT',effort:'TEXT',model_source:'TEXT',runtime:'TEXT',lab_notes:'TEXT',resumed_from:'TEXT',
       worker: "TEXT NOT NULL DEFAULT 'codex'", attachments:'TEXT', outputs:'TEXT', source_id:'TEXT', executor_pid:'INTEGER', phase: 'TEXT', preview: 'TEXT', live: 'TEXT', created: 'INTEGER', launching: 'INTEGER',
       started: 'INTEGER', first_output: 'INTEGER', finished: 'INTEGER', cold: 'INTEGER', server_ready: 'INTEGER',
@@ -78,6 +79,14 @@ export function openStore(stateDir) {
       db.exec('ALTER TABLE rooms ADD COLUMN models TEXT');
     if(!db.prepare('PRAGMA table_info(rooms)').all().some(c=>c.name==='next_worker'))
       db.exec('ALTER TABLE rooms ADD COLUMN next_worker TEXT');
+    const consultColumns=new Set(db.prepare('PRAGMA table_info(consultations)').all().map(c=>c.name));
+    for(const [column,type] of [['streams','TEXT'],['finished','INTEGER'],['progress','TEXT'],['team_route','TEXT']]){
+      if(!consultColumns.has(column))db.exec('ALTER TABLE consultations ADD COLUMN '+column+' '+type);
+    }
+    const roomColumns=new Set(db.prepare('PRAGMA table_info(rooms)').all().map(c=>c.name));
+    if(!roomColumns.has('team_default'))db.exec('ALTER TABLE rooms ADD COLUMN team_default TEXT');
+    if(!roomColumns.has('team_mode'))db.exec('ALTER TABLE rooms ADD COLUMN team_mode TEXT');
+    if(!roomColumns.has('team_limit'))db.exec('ALTER TABLE rooms ADD COLUMN team_limit INTEGER NOT NULL DEFAULT 0');
     // Before role switching, every native conversation had exactly one worker.
     if(!columns.has('native_thread')){
       db.exec(`UPDATE tasks SET native_thread=(SELECT thread_id FROM conversations c WHERE c.id=tasks.conversation_id)
@@ -88,6 +97,10 @@ export function openStore(stateDir) {
     }
     if(!db.prepare('PRAGMA table_info(deliveries)').all().some(c=>c.name==='resume'))
       db.exec('ALTER TABLE deliveries ADD COLUMN resume INTEGER NOT NULL DEFAULT 0');
+    if(!db.prepare('PRAGMA table_info(deliveries)').all().some(c=>c.name==='automatic'))
+      db.exec('ALTER TABLE deliveries ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0');
+    if(!db.prepare('PRAGMA table_info(deliveries)').all().some(c=>c.name==='team_route'))
+      db.exec('ALTER TABLE deliveries ADD COLUMN team_route TEXT');
     db.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_resume ON tasks(resumed_from) WHERE resumed_from IS NOT NULL");
     db.exec('COMMIT');
   } catch (error) {
@@ -154,13 +167,13 @@ export function recordReview(db, id, review) {
 export function guardDispatch(db,conversation){
   const prefs=db.prepare('SELECT * FROM rooms WHERE id=?').get(conversation);
   if(prefs?.paused)throw Error('协作已暂停，请先在监看页继续。');
-  const recent=db.prepare('SELECT id,result,versions FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 3').all(conversation);
+  const recent=db.prepare("SELECT id,result,versions FROM tasks WHERE conversation_id=? AND team_kind IS NOT 'room' ORDER BY rowid DESC LIMIT 3").all(conversation);
   if(!recent.length)return;
   const id=recent[0].id;
   if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='control' AND body='已恢复协作。'").get(id))return;
   const normalized=text=>text?.replace(/\s/g,'').toLowerCase();
   const repeat=recent.length===3&&recent[0].result&&recent.every(t=>normalized(t.result)===normalized(recent[0].result)&&!JSON.parse(t.versions||'null')?.files?.length);
-  const totals=db.prepare('SELECT sum(tokens) tokens,count(*) turns FROM tasks WHERE conversation_id=?').get(conversation);
+  const totals=db.prepare("SELECT sum(tokens) tokens,count(*)-sum(team_kind IS 'room') turns FROM tasks WHERE conversation_id=?").get(conversation);
   const reason=repeat?'连续三轮结论相同且未记录文件进展':prefs?.budget&&totals.tokens>=prefs.budget?'已达到本会话 Token 预算':
     prefs?.rounds&&totals.turns>=prefs.rounds?'已达到任务轮次上限':null;
   if(!reason)return;
@@ -168,6 +181,11 @@ export function guardDispatch(db,conversation){
   db.prepare("INSERT INTO messages VALUES(?,'control',?,?)").run(id,reason+'，已暂停自动派单。点击继续协作可放行下一轮。',Date.now());
   throw Error(reason+'。等待用户选择继续协作。');
 }
+
+const contains=(root,path)=>{
+  const rel=relative(root,path);
+  return !isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);
+};
 
 // A rejected review and its replacement round must either both commit or both roll back.
 export function reserveTask(db, job, prompt, review, prepareDelivery) {
@@ -177,8 +195,23 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
     if(job.sourceId&&!db.prepare("SELECT 1 FROM tasks WHERE id=? AND conversation_id NOT IN (SELECT id FROM session_meta WHERE deleted_at IS NOT NULL)").get(job.sourceId))
       throw Error('来源会话已删除。');
     const pref=db.prepare('SELECT * FROM rooms WHERE id=?').get(job.conversation);
-    if(pref?.next_worker && pref.next_worker!==job.worker)throw Error('执行方刚刚发生变化，请刷新后重新发送。');
+    if(pref?.next_worker && pref.next_worker!==job.worker && job.teamKind!==job.worker)throw Error('执行方刚刚发生变化，请刷新后重新发送。');
     if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
+    // A subdirectory and its parent share files even when the project keys differ.
+    for(const other of db.prepare("SELECT project,mode,team_kind FROM tasks WHERE status='running' AND project_key<>?").all(job.key)){
+      if((job.teamKind||other.team_kind)&&(other.mode==='workspace-write'||job.mode==='workspace-write')&&
+        (contains(other.project,job.project)||contains(job.project,other.project)))
+        throw Error('该目录或它的子项目已有任务在运行，请等待结束后再派单。');
+    }
+    if(job.teamKind){
+      const last=db.prepare('SELECT id FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(job.conversation);
+      if(!pref?.team_default||last?.id!==job.teamPrior)throw Error('会话已有新消息，请查看最新一轮。');
+      if(pref.team_mode&&pref.team_mode!==job.mode&&(!job.resumedFrom||job.mode!=='read-only'))throw Error('工作区权限刚刚发生变化，请重新确认后发送。');
+      if(job.teamRetry && !job.resumedFrom && job.teamRetry>pref.team_limit)throw Error('自动返工次数设置已变化。');
+      if(JSON.stringify(job.teamModels)!==pref.models)throw Error('模型刚刚发生变化，请重新发送。');
+      if(db.prepare("SELECT 1 FROM consultations WHERE task=? AND stage IN ('queued','working')").get(last.id))
+        throw Error('仍有讨论在进行，请等本次讨论结束。');
+    }
     if(job.resumedFrom){
       const prior=resumeCandidate(db,job.resumedFrom);
       if(prior.project_key!==job.key||(prior.transport||prior.worker)!==(job.transport||job.worker)||prior.mode==='read-only'&&job.mode!=='read-only'||
@@ -196,7 +229,8 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
         job.requestId, job.requestHash, prompt, job.worker ?? 'codex', JSON.stringify(job.files??[]),job.sourceId??null,process.pid);
     if(job.chooseModels)db.prepare("INSERT INTO rooms(id,models) VALUES(?,'pending') ON CONFLICT(id) DO UPDATE SET models='pending' WHERE rooms.models IS NULL").run(job.conversation);
     const workflow=job.workflow||'fast';
-    const gate=workflow==='strict'?'authorize':['plan','independent'].includes(workflow)?'plan':null;
+    const gate=workflow==='strict'?'authorize':job.teamKind==='team'||['plan','independent'].includes(workflow)?'plan':null;
+    if(job.teamKind)db.prepare('UPDATE tasks SET team_kind=?, team_retry=? WHERE id=?').run(job.teamKind,job.teamRetry||0,job.id);
     db.prepare('UPDATE tasks SET supervised_at=?,workflow=?,gate=?,runtime=?,resumed_from=?,transport=?,model_choices=? WHERE id=?')
       .run(now,workflow,gate,JSON.stringify(runtime(job.project)),job.resumedFrom??null,job.transport??job.worker??'codex',pref?.models==='pending'?null:pref?.models??null,job.id);
     if(job.inboxId){
@@ -248,8 +282,16 @@ function resumeCandidate(db,id){
   return row;
 }
 
+export function teamSelection(db,row,expected){
+  if(!row.team_kind)return null;
+  const route=db.prepare('SELECT team_default,next_worker,models,team_limit,team_mode FROM rooms WHERE id=?').get(row.conversation_id);
+  if(!route||expected&&Object.keys(route).some(k=>expected[k]!==route[k]))
+    throw Error('团队设置已在其他窗口更新，请核对接收方、模型和权限后发送。');
+  return route;
+}
+
 // Only the authenticated local discussion page calls this. No MCP tool can confirm.
-export function participate(db,id,{action,text,proposalId,messageId=randomUUID(),fresh=false}){
+export function participate(db,id,{action,text,proposalId,messageId=randomUUID(),fresh=false,expectedTeam},automatic=false){
   db.exec('BEGIN IMMEDIATE');
   try {
     const resume=action==='resume'?(fresh===true?2:1):0;
@@ -264,7 +306,8 @@ export function participate(db,id,{action,text,proposalId,messageId=randomUUID()
         if(prior.kind==='undelivered')db.prepare('DELETE FROM deliveries WHERE message=?').run(prior.message);
       }
     }
-    const row=resume?resumeCandidate(db,id):db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision='accept') AND status IN ('running','completed')
+    const row=resume?resumeCandidate(db,id):db.prepare(`SELECT * FROM tasks WHERE id=? AND (decision IS NULL OR decision IN ('accept','team'))
+      AND (status IN ('running','completed') OR (team_kind IS NOT NULL AND status IN ('failed','interrupted')))
       AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.conversation_id=tasks.conversation_id AND t.rowid>tasks.rowid)`).get(id);
     if(!row || deleted(db,row.conversation_id))throw Error('当前轮已结束或已有新一轮，请刷新。');
     if(db.prepare("SELECT 1 FROM messages WHERE task_id=? AND kind='inbox'").get(id))
@@ -284,8 +327,11 @@ export function participate(db,id,{action,text,proposalId,messageId=randomUUID()
       body=text.trim();
     }else throw Error('请填写 1 至 12000 字的消息。');
     const result=db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(id,kind,body,now);
-    if(kind==='inbox') db.prepare('INSERT INTO deliveries(message,request,owner_pid,resume) VALUES (?,?,?,?)')
-      .run(result.lastInsertRowid,messageId,process.pid,resume);
+    if(kind==='inbox'){
+      const route=teamSelection(db,row,expectedTeam);
+      db.prepare('INSERT INTO deliveries(message,request,owner_pid,resume,automatic,team_route) VALUES (?,?,?,?,?,?)')
+        .run(result.lastInsertRowid,messageId,process.pid,resume,Number(automatic),route?JSON.stringify(route):null);
+    }
     db.exec('COMMIT');
     return result.lastInsertRowid;
   }catch(error){db.exec('ROLLBACK');throw error;}
@@ -296,10 +342,10 @@ export function settleDelivery(db,message,target=null){
   const own=!db.isTransaction;
   if(own)db.exec('BEGIN IMMEDIATE');
   try{
-    const receipt=db.prepare("SELECT d.target,m.kind FROM deliveries d JOIN messages m ON m.rowid=d.message WHERE d.message=?").get(message);
+    const receipt=db.prepare("SELECT d.target,d.automatic,m.kind FROM deliveries d JOIN messages m ON m.rowid=d.message WHERE d.message=?").get(message);
     if(receipt?.kind==='inbox'){
       db.prepare('UPDATE deliveries SET target=? WHERE message=?').run(target,message);
-      db.prepare('UPDATE messages SET kind=? WHERE rowid=?').run(target?'user':'undelivered',message);
+      db.prepare('UPDATE messages SET kind=? WHERE rowid=?').run(target?(receipt.automatic?'revision':'user'):'undelivered',message);
     }else if(target && receipt?.target!==target)throw Error('Delivery is no longer pending.');
     if(own)db.exec('COMMIT');
     return receipt?.target??target;

@@ -12,20 +12,37 @@
   <a href="docs/setup.md"><img alt="PowerShell 7+" src="https://img.shields.io/badge/PowerShell-7%2B-535bb3"></a>
 </p>
 
-[English](README.md) · [下载 Windows 版](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/XiaoMa-77/Agent-One/issues)
+[English](README.md) · [已发布的稳定版](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/XiaoMa-77/Agent-One/issues)
 
-在任一客户端发起任务，选择谁指挥、谁执行。指挥方提出验收标准并独立复核，执行方返回进度和成果。你可以补材料、追问或要求返工。**只有你确认，任务才会通过验收。** 不选择桥接时，两个助手仍可单独使用。
+> **4.0 正在本机验收，尚未发布。** GitHub 的稳定版可能没有下述 Team 功能。验收版使用单独的数据目录，原生桥接仍由已安装的稳定版接收。
 
-![Agent One 三方对话、底部输入框、确认验收与右侧协作详情](docs/images/workspace-light.png)
+**Agent One 4.0** 在同一个工作台提供两种入口。选择 **Team 模式** 可以直接在 Agent One 发消息。选择 **桥接模式** 可以继续从 Antigravity 或 Codex 的原生会话派单。两种模式都支持你随时补充要求，最终由你确认验收。
 
-*v3.7.0 实际界面，使用模拟会话。[深色主题](docs/images/workspace-dark.png) · [执行事件](docs/images/event-log.png)*
+![Agent One Team 工作台，包含接收方、分工、模型和输入框](docs/images/team-start.png)
+
+[首次打开](docs/images/team-welcome.png) · [创建会话](docs/images/team-modal.png) · [Team 详细用法](docs/team.md) · [桥接会话](docs/images/workspace-light.png) · [深色界面](docs/images/workspace-dark.png) · [执行事件](docs/images/event-log.png)
+
+## 在 Agent One 里直接发起任务
+
+1. 打开应用或网页，选择左侧 **Team 模式 → 新建会话**。选择已授权的项目目录，也可以在其中新建子目录。
+2. 选择双方模型、思考强度、角色和权限，再点「创建会话」。默认 Antigravity 指挥、Codex 执行，默认权限为只读。保存代码或报告前，请选择工作区可写。
+3. 在下方输入消息。直接发送给默认接收方，或在本条消息开头指定对象。
+
+| 输入 | 效果 |
+| --- | --- |
+| `@Team 只读检查 README 的安装步骤，列出失效路径并给出依据。` | 制定方案 → 执行 → 独立复核 → 等你验收 |
+| `@Codex` 或 `@Antigravity` | 只让指定助手回答或执行 |
+| `@全部` 或 `@讨论` | 两位助手分别作答，或先后接力讨论 |
+| `@分工` 或 `@互审` | 分头分析再汇总，或独立回答、交叉评审再汇总 |
+
+发送后可以继续补充、上传附件、停止任务或断点续作。自动返工默认最多 1 次，可选 0 到 2 次。单助手没有独立复核。并行讨论始终只读，写文件由一位执行方负责。每次调用使用对应账号额度。[查看可直接复制的科研示例和上下文边界](docs/team.md)。
 
 ## 安装和升级
 
-1. 准备 Windows、PowerShell 7+、Node.js 24+、Antigravity 和支持 `app-server` 的原生 Codex CLI。先完成登录。双向派单还需要安装并登录 `agy.exe`。桌面端需要 WebView2 Runtime 和 .NET Framework 4.8。
-2. 从 [v3.7.0 发布页](https://github.com/XiaoMa-77/Agent-One/releases/tag/v3.7.0) 下载 **Agent-One-v3.7.0-Windows.zip** 和 **SHA256SUMS.txt**。在下载目录运行 `Get-FileHash .\Agent-One-v3.7.0-Windows.zip -Algorithm SHA256`，和校验文件核对后完整解压。
+1. 准备 Windows、PowerShell 7+、Node.js 24+、Antigravity 和支持 `app-server` 的原生 Codex CLI。先完成登录。双助手 Team 和双向派单还需要安装并登录 `agy.exe`。桌面端需要 WebView2 Runtime 和 .NET Framework 4.8。
+2. 使用与本说明匹配的工作副本。若使用正式版 ZIP，请先确认版本，并用 `Get-FileHash 包文件名.zip -Algorithm SHA256` 与同版校验文件核对后完整解压。
 3. 双击 [Install-Full.cmd](Install-Full.cmd) 安装桥接、网页和桌面 App。只使用网页可选 [Install.cmd](Install.cmd)。按提示授权项目文件夹。桌面安装器会下载指定版本的 WebView2 SDK 并在本机编译，不需要运行 `npm install`。
-4. 重新打开两个 AI 客户端。双击桌面 **Agent One** 或运行 [Open-Monitor.cmd](Open-Monitor.cmd)。两个入口加载同一套已安装界面，共用会话、文件和验收状态。主题、草稿等偏好由各自的浏览器环境保存。
+4. 使用桥接模式前重新打开两个 AI 客户端。双击桌面 **Agent One** 或运行 [Open-Monitor.cmd](Open-Monitor.cmd)。两个入口加载同一套已安装界面，共用会话、文件和验收状态。主题、草稿等偏好由各自的浏览器环境保存。
 
 **从旧版升级**　先等当前任务结束，退出桌面端，关闭旧监看页，再运行完整安装器并重连两个客户端。原 Codex Bridges 和 AgentBridge One 的技能命令、`CodexBridges.exe` 和数据目录保留。已有 Git 克隆可运行 `git remote set-url origin https://github.com/XiaoMa-77/Agent-One.git` 更新地址。
 
@@ -91,7 +108,7 @@
 
 **通过本轮**　收到验收请求后，点击「确认验收」，或在桥接聊天框单独输入「行」「可以了」「验收通过」等明确答复。输入这些答复时，按钮会显示「发送并验收」。确认仅对当前轮生效，未回复时不会自动通过。
 
-**指挥方没有继续跟进时**，本机监看服务会在等待 2 分钟后，尝试用同一助手的 CLI 新开只读会话复核一次。该操作会使用模型额度，结果标记为「自动复核」。旧版遗留的待复核任务可在「任务进度」里手动请求复核。[查看复核条件与断线恢复](docs/usage.md#断开后怎样继续)
+**桥接模式下，指挥方没有继续跟进时**，本机监看服务会在等待 2 分钟后，尝试用同一助手的 CLI 新开只读会话复核一次。该操作会使用模型额度，结果标记为「自动复核」。旧版遗留的待复核任务可在「任务进度」里手动请求复核。[查看复核条件与断线恢复](docs/usage.md#断开后怎样继续)
 
 ## 实时监看
 
