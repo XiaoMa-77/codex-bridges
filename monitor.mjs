@@ -130,6 +130,42 @@ async function forwardDiscussion({state,roots,codex},row,inboxId,interrupt=false
   try { return await result; } finally {child.stdin.end();}
 }
 
+// The regular snapshot remains authoritative. While a turn is active, push
+// only new public text and notify the viewer when a durable event replaces it.
+function streamTurn(db,res,id,roots,mode,reply){
+  const query=db.prepare(`SELECT t.project,t.team_kind,t.status,t.phase,t.gate,t.activity,t.reviewer_pid,t.live,
+    (SELECT max(m.rowid) FROM messages m WHERE m.task_id=t.id) seq,
+    c.id consult,c.progress,c.streams FROM tasks t
+    LEFT JOIN consultations c ON c.task=t.id AND c.stage='working'
+    WHERE t.id=? AND NOT EXISTS(SELECT 1 FROM session_meta WHERE id=t.conversation_id AND deleted_at IS NOT NULL)`);
+  const initial=query.get(id);
+  if(!initial||mode!==(initial.team_kind?'team':'bridge')||!roots.some(root=>inside(root,initial.project)))return reply(404,'{}');
+  res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  res.flushHeaders();
+  let prior={},revision;
+  const timer=setInterval(()=>{
+    if(res.destroyed||res.writableNeedDrain)return;
+    try{
+      const r=query.get(id);
+      if(!r||r.project!==initial.project){res.end();return;}
+      const signature=[r.seq,r.status,r.phase,r.gate,r.activity,r.reviewer_pid,r.consult,r.progress];
+      const refresh=!!revision&&signature.some((value,i)=>value!==revision[i]);
+      revision=signature;
+      const values={worker:r.live||'',...JSON.parse(r.streams||'{}')};
+      const changes={};
+      for(const name of new Set([...Object.keys(prior),...Object.keys(values)])){
+        const text=values[name]||'',old=prior[name]||'';
+        if(text===old&&!refresh)continue;
+        changes[name]=!refresh&&text.startsWith(old)?{append:text.slice(old.length)}:{text};
+      }
+      prior=values;
+      if(refresh||Object.keys(changes).length)res.write(JSON.stringify({seq:r.seq,consult:r.consult,changes,refresh})+'\n');
+      if(r.status!=='running'&&!r.consult&&!r.reviewer_pid)res.end();
+    }catch{res.end();}
+  },65);
+  res.once('close',()=>clearInterval(timer));
+}
+
 export async function serveMonitor(config, {deliver=forwardDiscussion,review=runReviewer,catalog=modelCatalog(),supervise=false,port=0, token=randomBytes(32).toString('hex')} = {}) {
   const assets = new Map([
     ['/team.js',['team.js','text/javascript']],['/team.css',['team.css','text/css']],
@@ -175,7 +211,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
       if (req.headers.authorization!=='Bearer '+token) return reply(401,'{}');
       const url = new URL(req.url,origin);
       const download=url.pathname.match(/^\/files\/([a-f0-9-]+)\/(inputs|outputs|shared|before|after)\/(\d+)$/);
-      if (!post && url.pathname!=='/api' && url.pathname!=='/storage' && !download) return reply(404,'{}');
+      if (!post && url.pathname!=='/api' && url.pathname!=='/storage' && url.pathname!=='/live' && !download) return reply(404,'{}');
       lastSeen=Date.now();
       const settings=config();
       const { state, roots }=settings;
@@ -187,6 +223,7 @@ export async function serveMonitor(config, {deliver=forwardDiscussion,review=run
         mkdirSync(state,{recursive:true});
       }
       if(!db) {db=openStore(state);recoverDeliveries(db);}
+      if(!post&&url.pathname==='/live')return streamTurn(db,res,url.searchParams.get('task'),roots,mode,reply);
       cleanExpired(db);
       if(!post&&url.pathname==='/storage')return reply(200,JSON.stringify(await storageReport(db,state,p=>roots.some(root=>inside(root,p)))));
       if(post){

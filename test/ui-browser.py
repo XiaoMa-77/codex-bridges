@@ -88,9 +88,42 @@ def check_team(page):
     loc('#teamExtra summary').click()
     loc('#teamCriteria').fill('核查采样规则和指标的单位。')
     loc('#teamLimit').select_option('0')
+    loc('#teamPermission').select_option('full-access')
+    page.once('dialog',lambda dlg:dlg.dismiss())
+    loc('#modelStart').click()
+    expect(loc('#modelDialog')).to_be_visible()
+    expect(loc('#modelStatus')).to_contain_text('已取消完整访问')
+    page.once('dialog',lambda dlg:dlg.accept())
     loc('#modelStart').click()
     expect(loc('#teamStart')).to_be_visible()
+    expect(loc('#teamIntroText')).to_contain_text('完整访问')
     expect(loc('#myMessage')).to_be_editable()
+    # Replay a real Team phase sequence without calling either CLI.
+    trace=page.evaluate("""()=>{
+      const base=data.rounds.at(-1), now=Date.now();
+      const plan={planning:1,stage:'failed',created:now-50000,finished:now-40000};
+      const waiting={...base,teamKind:'team',worker:'codex',created:plan.created,gate:'retry',phase:'queued',
+        status:'running',review:'working',finished:null,consults:[plan]};
+      const times=at=>{drawTimings(waiting,at);return [stepCount.innerText,...metrics.map(m=>m.innerText)]};
+      const frozen=JSON.stringify(times(now))===JSON.stringify(times(now+90000));
+      const recipients=['codex','antigravity'].map(worker=>Team.receiver({...waiting,worker}));
+      const resumed={...waiting,gate:null,messages:[{kind:'user',at:now-5000}],launching:now-4000,finished:now,
+        status:'completed',review:'awaiting_user'};
+      drawTimings(resumed,now);
+      const active=metrics[0].textContent;
+      const extra={planning:4,created:now-2000,stage:'working',progress:{started:now-1500,stages:[],replies:[]}};
+      showDetails({...resumed,consults:[plan,extra]});
+      const step=document.querySelector('.step.current')?.textContent;
+      const label=$('stepLabel').textContent;
+      showDetails(resumed);
+      const restored=$('steps').textContent;
+      draw();
+      return {frozen,recipients,active,step,label,restored};
+    }""")
+    assert trace['frozen'] and trace['active']=='15.00 秒',trace
+    assert trace['recipients']==['antigravity','codex'],trace
+    assert '并行分析' in trace['step'] and trace['label']=='1 / 3 步',trace
+    assert '人工验收' in trace['restored'],trace
     expect(loc('#approve')).to_be_hidden()
     for width, height in [(1920, 1080), (1366, 768), (1280, 720), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
@@ -118,6 +151,11 @@ def check_team(page):
     expect(loc('#feed .event.ok')).to_contain_text('交叉评审')
     loc('#chat').click()
     expect(loc('#approve')).to_be_hidden()
+    loc('#roomBtn').click()
+    expect(loc('#teamAccess')).to_have_value('full-access')
+    loc('#teamAccess').select_option('read-only')
+    loc('#controls [data-close]').first.click()
+    expect(loc('#feed')).to_contain_text('下一轮执行权限已改为只读')
     loc('#myMessage').fill('这是一条草稿')
     loc('[data-mode=bridge]').click()
     expect(loc('#title')).to_be_visible()

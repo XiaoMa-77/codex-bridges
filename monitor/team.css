@@ -113,3 +113,29 @@
 #folderNew input{min-width:0;flex:1}
 #folderNew button,#folderAdd{flex:none;color:var(--accent);font-size:13px}
 #folderAdd{margin-right:auto}
+
+/* Compact public activity summaries between assistant paragraphs. */
+.toolGroup,.turnStatus{margin:0 auto 16px;max-width:1440px;padding-inline-start:45px;color:var(--muted);font-size:14px}
+.toolGroup summary{width:fit-content;max-width:100%;display:flex;align-items:center;gap:8px;min-height:28px;list-style:none;cursor:pointer;border-radius:6px;transition:color .16s}
+.toolGroup summary:hover,.toolGroup.active summary{color:var(--accent)}
+.toolGroup summary::after{content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(-45deg);transition:transform .18s}
+.toolGroup[open] summary::after{transform:rotate(45deg) translateY(-2px)}
+.toolGroup summary i{display:grid;place-content:center;width:17px;height:14px;border:1.3px solid currentColor;border-radius:4px;font:600 10px monospace}
+.toolGroup summary i::before{content:">_"}
+.toolGroup summary small{color:var(--failure)}
+.toolGroup summary small:empty{display:none}
+.toolGroup .toolList{margin-top:6px;border-inline-start:2px solid var(--edge);padding-inline-start:12px;max-width:650px}
+.toolGroup .event{margin:0;padding:9px 0;max-width:none}
+#feed .turnStatus{display:flex;align-items:center;gap:9px;text-align:start;justify-content:flex-start;padding-block:2px;min-height:24px}
+.toolGroup.active summary i,#feed .turnStatus::before{content:"";width:13px;height:13px;flex:none;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 22%,transparent);border-top-color:var(--accent)}
+.toolGroup.active summary i::before{content:none}
+#feed .entry.streaming .body::before{content:none}
+#feed .entry.streaming .body,#feed .body.revealing{white-space:pre-wrap;overflow-wrap:anywhere}
+#feed .entry.streaming .body::after,#feed .body.revealing::after{content:"";display:inline-block;vertical-align:-.08em;width:3px;height:1em;margin-left:3px;border-radius:2px;background:var(--accent)}
+@keyframes turnSpin{to{transform:rotate(1turn)}}
+@keyframes turnCaret{to{opacity:.25}}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.still,.effects-off) .toolGroup.active summary i,body:not(.still,.effects-off) .turnStatus::before{animation:turnSpin .9s linear infinite}
+  body:not(.still,.effects-off) #feed .entry.streaming .body::after{animation:turnCaret .65s alternate infinite}
+}
+@media(max-width:760px){.toolGroup,.turnStatus{padding-inline-start:34px;font-size:13px}}

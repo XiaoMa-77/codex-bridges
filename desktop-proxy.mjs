@@ -77,11 +77,12 @@ async function openExecutor(taskId) {
   const configuration = await Promise.all([codex, state, ...roots].map(path => realpath(path)));
   // Never attach an upgraded client to an older executor that lacks its tools.
   const pipeNames=[];
-  for(const files of fingerprints){
+  async function pipeAddress(main,files){
     const hash=createHash('sha256').update(JSON.stringify([key,reverse,...configuration.map(path=>path.toLowerCase())]));
-    for(const file of [bridge,...files.map(name=>join(dirname(bridge),name))])hash.update(await readFile(file));
-    pipeNames.push(String.raw`\\.\pipe\codex-bridges-${hash.digest('hex').slice(0,32)}`);
+    for(const file of [main,...files.map(name=>join(dirname(main),name))])hash.update(await readFile(file));
+    return String.raw`\\.\pipe\codex-bridges-${hash.digest('hex').slice(0,32)}`;
   }
+  for(const files of fingerprints)pipeNames.push(await pipeAddress(bridge,files));
   const pipe=pipeNames[0];
   const client=process.env.CODEX_BRIDGES_CLIENT;
   const role=['desktop','workbench'].includes(client)?client:'mcp';
@@ -110,6 +111,11 @@ async function openExecutor(taskId) {
   // installation key to unrelated named pipes. Probing is read-only, and the
   // actual message is sent exactly once to the owner.
   if(taskId&&isRunningTask(taskId)){
+    // A local in-place update can keep one previous runtime for queued turns.
+    // Only hash its files; never execute them or start a new legacy worker.
+    const prior=join(dirname(bridge),'..','previous-bridge','bridge.mjs');
+    try{pipeNames.push(await pipeAddress(prior,fingerprints[0]));}
+    catch(error){if(error.code!=='ENOENT')throw error;}
     for(const target of new Set(pipeNames)){
       let candidate;
       try{

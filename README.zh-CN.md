@@ -14,9 +14,11 @@
 
 [English](README.md) · [已发布的稳定版](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/XiaoMa-77/Agent-One/issues)
 
-> **4.0 正在本机验收，尚未发布。** GitHub 的稳定版可能没有下述 Team 功能。验收版使用单独的数据目录，原生桥接仍由已安装的稳定版接收。
-
 **Agent One 4.0** 在同一个工作台提供两种入口。选择 **Team 模式** 可以直接在 Agent One 发消息。选择 **桥接模式** 可以继续从 Antigravity 或 Codex 的原生会话派单。两种模式都支持你随时补充要求，最终由你确认验收。
+
+**实时进度**　两位助手返回的公开文字会逐步显示，点击命令摘要可查看时间和结果。部分模型一次返回整段。摘要不包含内部推理和终端原始输出。
+
+**完整访问**　仅在可信 Team 会话中开启。两位助手担任执行方时都能直接运行命令、联网和修改项目外的文件，自动返工沿用这项授权。规划、讨论和复核保持只读。[了解权限和断点续作](docs/team.md)。
 
 ![Agent One Team 工作台，包含接收方、分工、模型和输入框](docs/images/team-start.png)
 

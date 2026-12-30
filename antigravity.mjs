@@ -7,8 +7,10 @@ export async function agyTurn(executable,job,prompt,onInit,onText,onAction){
   job.signal?.throwIfAborted();
   const deny=['mcp(*)'];
   if(job.mode==='read-only')deny.push('write_file(*)','command(*)','execute_url(*)');
-  const settings={permissions:{deny},toolPermission:'request-review'};
-  const args=['--print-timeout','0','--sandbox','--mode',job.mode==='read-only'?'plan':'accept-edits',
+  const full=job.mode==='full-access'&&!!job.teamKind;
+  const settings={permissions:{deny},...(!full&&{toolPermission:'request-review'})};
+  const access=full?['--mode','auto','--dangerously-skip-permissions']:['--sandbox','--mode',job.mode==='read-only'?'plan':'accept-edits'];
+  const args=['--print-timeout','0',...access,
     '--settings',JSON.stringify(settings),'--input-format','stream-json','--output-format','stream-json'];
   if(job.choice){
     args.push('--model',job.choice.model);

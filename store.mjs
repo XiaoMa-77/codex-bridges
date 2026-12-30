@@ -4,6 +4,11 @@ import { verifyFiles } from './shared.mjs';
 import {runtime} from './notebook.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
+export const teamModes=['read-only','workspace-write','full-access'];
+export function resumeMode(prior,current){
+  return teamModes[Math.min(teamModes.indexOf(prior),teamModes.indexOf(current))]||'read-only';
+}
+
 export function openStore(stateDir) {
   const db = new DatabaseSync(join(stateDir, 'tasks.sqlite'));
   db.exec(`
@@ -199,14 +204,14 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
     if(pref?.paused)throw Error('协作已暂停，请先在监看页继续。');
     // A subdirectory and its parent share files even when the project keys differ.
     for(const other of db.prepare("SELECT project,mode,team_kind FROM tasks WHERE status='running' AND project_key<>?").all(job.key)){
-      if((job.teamKind||other.team_kind)&&(other.mode==='workspace-write'||job.mode==='workspace-write')&&
+      if((job.teamKind||other.team_kind)&&(other.mode!=='read-only'||job.mode!=='read-only')&&
         (contains(other.project,job.project)||contains(job.project,other.project)))
         throw Error('该目录或它的子项目已有任务在运行，请等待结束后再派单。');
     }
     if(job.teamKind){
       const last=db.prepare('SELECT id FROM tasks WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(job.conversation);
       if(!pref?.team_default||last?.id!==job.teamPrior)throw Error('会话已有新消息，请查看最新一轮。');
-      if(pref.team_mode&&pref.team_mode!==job.mode&&(!job.resumedFrom||job.mode!=='read-only'))throw Error('工作区权限刚刚发生变化，请重新确认后发送。');
+      if(pref.team_mode&&pref.team_mode!==job.mode&&(!job.resumedFrom||resumeMode(job.mode,pref.team_mode)!==job.mode))throw Error('工作区权限刚刚发生变化，请重新确认后发送。');
       if(job.teamRetry && !job.resumedFrom && job.teamRetry>pref.team_limit)throw Error('自动返工次数设置已变化。');
       if(JSON.stringify(job.teamModels)!==pref.models)throw Error('模型刚刚发生变化，请重新发送。');
       if(db.prepare("SELECT 1 FROM consultations WHERE task=? AND stage IN ('queued','working')").get(last.id))
@@ -214,7 +219,7 @@ export function reserveTask(db, job, prompt, review, prepareDelivery) {
     }
     if(job.resumedFrom){
       const prior=resumeCandidate(db,job.resumedFrom);
-      if(prior.project_key!==job.key||(prior.transport||prior.worker)!==(job.transport||job.worker)||prior.mode==='read-only'&&job.mode!=='read-only'||
+      if(prior.project_key!==job.key||(prior.transport||prior.worker)!==(job.transport||job.worker)||resumeMode(prior.mode,job.mode)!==job.mode||
         !db.prepare("SELECT 1 FROM messages m JOIN deliveries d ON d.message=m.rowid WHERE m.rowid=? AND task_id=? AND kind='inbox' AND d.resume>0").get(job.inboxId,prior.id))
         throw Error('续作授权已变化，请刷新。');
     }

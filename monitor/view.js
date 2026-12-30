@@ -17,11 +17,13 @@ const project = path => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 const labels = {team:'等待消息',branch:'讨论分支',working:'执行中',accept:'已通过',revise:'已退回',pending:'待复核',awaiting_user:'等你确认',blocked:'有阻碍',untracked:'历史记录',
   failed:'执行失败',interrupted:'已中断',queued:'排队中',starting:'启动中'};
 const needsInput=r=>r.review==='awaiting_user' && (r.needsInput || r.proposal?.kind==='blocked');
-const consultState=r=>r.consult||r.consults?.at(-1)?.stage;
+const currentDiscussion=r=>r.consults?.find(c=>c.stage==='working'&&c.planning!==1)||
+  r.consults?.find(c=>c.stage==='queued'&&c.planning!==1)||(r.teamKind==='room'?r.consults?.at(-1):null);
+const consultState=r=>currentDiscussion(r)?.stage||r.consult||r.consults?.at(-1)?.stage;
 const discussing=r=>r.teamKind&&['working','queued'].includes(consultState(r));
-const status = r => r.teamKind&&r.gate==='retry'?'待补充':r.teamKind&&['plan','planning'].includes(r.gate)?'规划中':discussing(r)?'讨论中':
+const status = r => r.teamKind&&currentDiscussion(r)&&discussing(r)?'讨论中':r.teamKind&&r.gate==='retry'?'待补充':r.teamKind&&['plan','planning'].includes(r.gate)?'规划中':discussing(r)?'讨论中':
   r.teamKind==='room'&&consultState(r)?(consultState(r)==='failed'?'讨论中断':'已回复'):r.choosing?'待选模型':r.reviewing?'复核中':needsInput(r)?'需要意见':labels[r.status] || (r.status==='running' && labels[r.phase]) || labels[r.review] || r.status;
-const style = r => r.teamKind&&r.gate==='retry'?'pending':discussing(r)?'working':['failed','interrupted'].includes(r.status)||r.review==='blocked'?'bad':
+const style = r => r.teamKind&&currentDiscussion(r)&&discussing(r)?'working':r.teamKind&&r.gate==='retry'?'pending':discussing(r)?'working':['failed','interrupted'].includes(r.status)||r.review==='blocked'?'bad':
   r.review==='accept'?'ok':r.review==='working'?'working':['pending','awaiting_user'].includes(r.review)?'pending':'';
 
 const feed=$('feed'), compact=matchMedia('(max-width: 940px)');
@@ -338,10 +340,56 @@ function fileCards(row){
   }
   return group;
 }
+function activityRows(rows,start,round){
+  const actions=[...round.activity];
+  for(const c of round.consults){
+    for(const tool of c.progress?.tools||[])actions.push({...tool,id:c.id+'-'+tool.id});
+    for(const note of c.progress?.notes||[])actions.push({...note,note:true});
+  }
+  // Place each group between the paragraphs it accompanied, including after reload.
+  for(const a of actions.sort((a,b)=>(a.startedAt||a.at)-(b.startedAt||b.at))){
+    const at=a.startedAt||a.at;
+    const owner=a.assistant||round.worker;
+    let pos=start;
+    while(pos<rows.length&&(!rows[pos].at||rows[pos].at<=at)&&rows[pos].label!=='实时输出')pos++;
+    if(a.note){
+      rows.splice(pos,0,{key:round.id+':note:'+owner+':'+at,who:agentName(owner),label:'进度',text:a.text,raw:a.text,
+        role:owner===round.worker?'worker':'lead',roundId:round.id,at});
+      continue;
+    }
+    const group=rows[pos-1];
+    const tool={...a,running:a.status==='inProgress'&&(a.assistant?round.reviewing||Room.busy(round):round.status==='running')};
+    if(group?.actions&&group.owner===owner)group.actions.push(tool);
+    else rows.splice(pos,0,{key:round.id+':tools:'+owner+':'+(a.id??at),actions:[tool],owner,at});
+  }
+}
+function toolGroup(row,node){
+  if(!node){
+    const details=el('details','toolGroup'),summary=el('summary');
+    summary.append(el('i'),el('span'),el('small'));
+    details.append(summary,el('div','toolList'));
+    details.addEventListener('toggle',()=>{if(details.open)setFollow(false);});
+    return details;
+  }
+  const [summary,list]=node.children;
+  const running=row.actions.find(a=>a.running);
+  const count=row.actions.length,commands=row.actions.filter(a=>a.type==='commandExecution').length;
+  const failed=row.actions.filter(a=>a.status==='failed'||a.exitCode!=null&&a.exitCode!==0).length;
+  node.classList.toggle('active',!!running);
+  const label=commands===count?'已运行 '+count+' 条命令':'已调用 '+count+' 次工具';
+  setText(summary.children[1],agentName(row.owner)+' · '+(running?'正在'+(running.label||'执行命令'):label));
+  setText(summary.lastChild,failed?failed+' 次失败':'');
+  reconcile(list,row.actions.map((a,i)=>({
+    key:String(a.id??i),label:a.label||({fileChange:'变更文件',commandExecution:'执行命令'})[a.type]||'调用工具',
+    state:a.running?'working':a.status==='completed'&&(!a.exitCode)?'ok':a.status==='inProgress'?'unknown':'failed',
+    start:a.startedAt,end:a.endedAt,cost:a.durationMs,exit:a.exitCode,files:a.paths?.join('\n')||''
+  })),eventNode);
+}
 function chatRows(rounds){
   const rows=[];
   for(const [index,round] of rounds.entries()){
     rows.push(roundRow(round,index));
+    const start=rows.length;
     const reverse=round.worker==='antigravity';
     const worker=reverse?'Antigravity':'Codex',lead=reverse?'Codex':'Antigravity';
     let chain=0,steerIndex=0;
@@ -377,6 +425,13 @@ function chatRows(rounds){
     attach(inputs.filter(f=>!f.steer),'inputs');
     let previous;
     const lastProgress=round.messages.findLastIndex(m=>m.kind==='progress');
+    // Antigravity can return its entire transcript as the final result.
+    // Keep the original for copy/export, but display each paragraph once.
+    let displayed=round.result;
+    if(reverse&&displayed&&lastProgress>=0){
+      const parts=round.messages.filter(m=>m.kind==='progress').map(m=>m.body.trim());
+      if(parts.join('\n')===displayed.trim())displayed=parts.at(-1);
+    }
     const later=[];
     for(const [position,message] of round.messages.entries()){
       const custom=Room.message(message);
@@ -396,7 +451,7 @@ function chatRows(rounds){
         if(round.finished && message.at>=round.finished)later.push(show);else show();
         continue;
       }
-      if(message.kind==='progress' && reverse && position===lastProgress && round.result?.trim()===message.body.trim())continue;
+      if(message.kind==='progress' && reverse && position===lastProgress && displayed?.trim()===message.body.trim())continue;
       if(['read','change','citation'].includes(message.kind)){
         add('message:'+position,worker,({read:'读取记录',change:'文件变更',citation:'来源说明'})[message.kind],message.body,message.at);
         continue;
@@ -407,7 +462,7 @@ function chatRows(rounds){
       if(message.kind==='progress')previous=message.body;
     }
     if(round.status==='running' && round.live && round.live!==previous)add('live',worker,'实时输出',round.live,null);
-    const answer=round.result?.replace(/^BRIDGE_(?:READ|FILE):[ \t]*.*$/gm,'').trim() || round.result;
+    const answer=displayed?.replace(/^BRIDGE_(?:READ|FILE):[ \t]*.*$/gm,'').trim() || round.result;
     if(answer && (round.result!==previous || reverse))add('result',worker,round.status==='completed'?'执行结果':'最后输出',
       answer+(round.truncated?'\n[输出已截断]':''),round.finished,round.result);
     if(round.outputs?.length){
@@ -424,14 +479,19 @@ function chatRows(rounds){
     for(const show of later)show();
     for(const c of round.consults||[]){
       if(c.stage!=='working')continue;
-      for(const [agent,body] of Object.entries(c.streams||{}))
-        add('stream-'+c.id+'-'+agent,agentName(agent),c.planning===1?'方案草稿':'实时输出',body,c.created);
+      for(const [agent,body] of Object.entries(c.streams||{})){
+        if(body)add('stream-'+c.id+'-'+agent,agentName(agent),'实时输出',body,c.created);
+      }
     }
     if(!round.teamKind && round.evidence && !round.proposal && round.evidence!=='用户提出了新的讨论意见。')add('review',lead,status(round),round.evidence+(round.feedback?'\n\n修改要求\n'+round.feedback:''),round.reviewed);
+    activityRows(rows,start,round);
     if(round.choosing)rows.push({key:round.id+':choose',text:'等待你选择两位助手的模型、思考强度和角色。关闭窗口不会自动开始。'});
-    else if(round.teamKind&&round.gate==='retry')rows.push({key:round.id+':retry',text:'请补充缺失的材料或说明。发送后指挥方会重新规划。'});
+    else if(round.teamKind&&round.gate==='retry')rows.push({key:round.id+':retry',text:'等待你补充资料，发送后由 '+lead+' 重新规划。'});
     else if(round.teamKind&&Room.busy(round))rows.push({key:round.id+':active',text:round.gate==='planning'?lead+' 正在拟定方案…':'正在收集只读意见…'});
-    else if(round.status==='running' && !round.live && !round.messages.length)rows.push({key:round.id+':waiting',text:'正在等待 '+worker+' 返回进度…'});
+    else if(round.status==='running'&&!round.gate&&!round.live&&!round.activity.some(a=>a.status==='inProgress')){
+      const phase=({thinking:'正在思考',starting:'正在启动',queued:'正在排队'})[round.phase]||'正在处理';
+      rows.push({key:round.id+':waiting',text:worker+' '+phase+'…'});
+    }
     if(round.review==='pending')rows.push({key:round.id+':pending',text:round.teamKind===round.worker?'正在整理单助手结果…':round.reviewing?lead+' 正在独立会话中只读复核。':worker+' 已返回结果，等待 '+lead+' 复核，你可以继续提意见。'});
   }
   return rows;
@@ -449,7 +509,42 @@ function expandEntry(node,closed){
   button.setAttribute('aria-expanded',String(!closed));
   setText(button,closed?'展开全文':'收起');
 }
-function renderRow(row,node,previous){
+// Reveal received text in small batches. Slow or paused viewers immediately
+// catch up. Markdown is parsed once when a draft becomes a finished message.
+const writers=new WeakMap();
+function writeMessage(body,text,streaming,animate){
+  const previous=writers.get(body);
+  if(previous)cancelAnimationFrame(previous.frame);
+  const finish=()=>{
+    writers.delete(body);
+    body.classList.remove('revealing');
+    if(streaming)setText(body,text);
+    else rich(body,text);
+  };
+  if(!animate||reduced.matches||document.body.matches('.effects-off,.still')||text.length>16000)return finish();
+  const current=body.textContent;
+  const offset=text.startsWith(current)?current.length:0;
+  if(text.length-offset<3)return finish();
+  const start=performance.now(),duration=Math.min(streaming?95:480,24+(text.length-offset)*6);
+  const writer={};
+  writers.set(body,writer);
+  body.classList.add('revealing');
+  function paint(now){
+    if(!body.isConnected){writers.delete(body);return;}
+    const ratio=Math.min(1,Math.max(0,(now-start)/duration));
+    if(ratio===1||paused||!following||document.hidden||reduced.matches||document.body.classList.contains('effects-off'))finish();
+    else{
+      let n=offset+Math.ceil((text.length-offset)*ratio);
+      if(/[\uD800-\uDBFF]/.test(text.charAt(n-1)))n++;
+      setText(body,text.slice(0,n));
+      writer.frame=requestAnimationFrame(paint);
+    }
+    stickToLatest();
+  }
+  writer.frame=requestAnimationFrame(paint);
+}
+function renderRow(row,node,previous,animate){
+  if(row.actions)return toolGroup(row,node);
   if(row.event)return eventNode(row,node);
   if(row.source){
     if(node)return;
@@ -458,7 +553,7 @@ function renderRow(row,node,previous){
     return link;
   }
   if(!row.who){
-    if(!node)return el('div',row.round?'round':'blank');
+    if(!node)return el('div',row.round?'round':'blank'+(/:(waiting|active|pending)$/.test(row.key)?' turnStatus':''));
     setText(node,row.text);
     return;
   }
@@ -486,11 +581,13 @@ function renderRow(row,node,previous){
   setText(head.querySelector('time'),clock(row.at));
   copyValues.set(head.lastChild,row.raw);
   Lab.actions(head,row);
-  if(previous?.text===row.text && JSON.stringify(previous?.files)===JSON.stringify(row.files)){expandEntry(node,!toggle.hidden && (folded.get(row.key)??true));return;}
+  if(previous?.text===row.text && JSON.stringify(previous?.files)===JSON.stringify(row.files)){expandEntry(node,!toggle.hidden && (folded.get(row.key)??(row.label!=='实时输出')));return;}
   const scrollers=Array.from(body.querySelectorAll('pre,.tableBox'),box=>box.scrollLeft);
   const content=Lab.content(row);
   body.hidden=!content.text&&!content.count;
-  rich(body,content.text);
+  const streaming=row.label==='实时输出';
+  writeMessage(body,content.text,streaming,animate&&!row.files&&!content.count&&
+    (row.role==='lead'||row.role==='worker')&&!row.proposalId);
   if(content.count)body.append(Lab.reportLink(row.roundId,content.count));
   node.querySelector('.fileGrid')?.remove();
   if(row.files)node.append(fileCards(row));
@@ -525,6 +622,11 @@ function renderFeed(){
   }
   const restore=following?null:anchor(feed);
   const rows=tab==='chat'?chatRows(data.rounds):eventRows(allRounds?data.rounds:data.rounds.slice(-1),allRounds);
+  const previousStreams=new Map();
+  if(!reset)for(const node of feed.querySelectorAll('.entry.streaming')){
+    const row=lastRows.get(node);
+    if(row)previousStreams.set(row.who,row.text);
+  }
   const next=new Set();
   const arrivals=new Set();
   for(const row of rows){
@@ -534,8 +636,10 @@ function renderFeed(){
   }
   known=next;
   reconcile(feed,rows,(row,node,previous)=>{
-    const result=renderRow(row,node,previous);
-    if(!node && arrivals.has(row.key))result.dataset.arrival='new';
+    const draft=previousStreams.get(row.who);
+    const reveal=!reset&&following&&(row.label==='实时输出'||arrivals.has(row.key)&&!draft);
+    const result=renderRow(row,node,previous,reveal);
+    if(!node && arrivals.has(row.key)&&!draft)result.dataset.arrival='new';
     return result;
   });
   if(following){
@@ -589,17 +693,34 @@ function duration(a,b){
 const metrics=Array.from($('timings').querySelectorAll('.metric b'));
 const timingLabels=metrics.map(n=>[n.previousElementSibling.textContent,n.parentElement.title]);
 const consultLabels=['讨论用时','排队','回复条数','首次回复','分析用时','参与助手'].map(s=>[s,'最近一次只读讨论 · '+s]);
+// A failed planning attempt waits for a human. Derive the idle interval from
+// recorded events so reloads and older sessions use the same clock.
+function planningWait(round,end){
+  if(round.teamKind!=='team')return 0;
+  const plans=round.consults.filter(c=>c.planning===1);
+  let total=0;
+  for(const [i,c] of plans.entries()){
+    if(c.stage!=='failed'||!c.finished||c.finished>end)continue;
+    const reply=round.messages.find(m=>m.kind==='user'&&m.at>=c.finished);
+    total+=Math.max(0,Math.min(end,reply?.at??end,plans[i+1]?.created??end,round.launching??end)-c.finished);
+  }
+  return total;
+}
 function drawTimings(round,now){
-  const discussion=round.teamKind==='room'?round.consults.at(-1):null;
+  const discussion=round.teamKind?currentDiscussion(round):null;
   const progress=discussion?.progress;
   const {created,launching,started,firstOutput,finished,reviewed,phase}=discussion?{
     created:discussion.created,launching:progress?.started,started:progress?.started,firstOutput:progress?.replies[0]?.at,
     finished:discussion.finished,phase:discussion.stage}:round;
+  const waiting=!discussion&&round.teamKind==='team'&&round.gate==='retry';
   const live=discussion?['working','queued'].includes(discussion.stage):round.status==='running'&&!!created;
-  const end=finished || (live?now:null);
+  const rawEnd=finished || (live?now:null);
+  const end=waiting?(round.consults.findLast(c=>c.planning===1)?.finished||round.updated):rawEnd;
+  const idle=!discussion&&end?planningWait(round,end):0;
+  const active=end&&created?Math.max(0,end-created-idle):null;
   const queueEnd=launching || (phase==='queued'?end:null);
   const startEnd=started || (phase==='starting'?end:null);
-  const values=[duration(created,end),duration(created,queueEnd),duration(launching,startEnd),
+  const values=[elapsed(active),queueEnd&&created?elapsed(Math.max(0,queueEnd-created-idle)):'—',duration(launching,startEnd),
     duration(started,firstOutput),duration(started,end),round.review==='pending'?'待复核':duration(finished,reviewed||(round.review==='awaiting_user'?now:null))];
   if(discussion){
     values[2]=String(progress?.replies.length||0);
@@ -610,14 +731,14 @@ function drawTimings(round,now){
     setText(n.previousElementSibling,labels[i][0]);
     if(n.parentElement.title!==labels[i][1])n.parentElement.title=labels[i][1];
   });
-  const secs=live?Math.max(0,Math.floor((now-created)/1000)):0;
+  const secs=live?Math.floor(active/1000):0;
   const time=live?(secs>=60?Math.floor(secs/60)+' 分 ':'')+(secs%60)+' 秒':values[0];
-  setText($('stepElapsed'),(live?'已运行 ':'用时 ')+time);
-  $('timings').classList.toggle('running',live);
+  setText($('stepElapsed'),(waiting?'已用时 ':live?'已运行 ':'用时 ')+time);
+  $('timings').classList.toggle('running',live&&!waiting);
   values.forEach((value,index)=>setText(metrics[index],value));
   const track=$('track');
   function position(time){
-    return created && end>created && time>=created && time<=end?(time-created)/(end-created)*100:null;
+    return active&&time>=created&&time<=end?Math.max(0,time-created-idle)/active*100:null;
   }
   for(const [segment,from,to] of [[0,created,queueEnd],[1,launching,startEnd],[2,started,end]]){
     const left=position(from),right=position(to),bar=track.children[segment];
@@ -644,9 +765,9 @@ function eventRows(rounds,group){
     if(round.teamKind==='room'&&rounds.length>1&&!discussions.length)return;
     if(group)rows.push(roundRow(round,index));
     if(!round.activity.length&&!discussions.length)rows.push({key:round.id+':empty',text:'本轮暂时没有命令或文件变更。'});
-    const ordered=[...round.activity,...discussions].sort((first,second)=>(first.startedAt||first.at)-(second.startedAt||second.at));
+    const ordered=[...round.activity,...round.consults.flatMap(c=>(c.progress?.tools||[]).map(tool=>({...tool,id:c.id+'-'+tool.id}))),...discussions].sort((first,second)=>(first.startedAt||first.at)-(second.startedAt||second.at));
     for(const [position,action] of ordered.entries()){
-      const running=action.status==='inProgress' && (action.consult||round.status==='running');
+      const running=action.status==='inProgress' && (action.consult||round.status==='running'||action.assistant&&(Room.busy(round)||round.reviewing));
       const success=action.status==='completed' && (action.exitCode==null || action.exitCode===0);
       const failure=['failed','declined'].includes(action.status) || (action.exitCode!=null && action.exitCode!==0);
       rows.push({key:round.id+':event:'+(action.id??position), event:true,
@@ -764,12 +885,12 @@ function showDetails(round){
   badge.className=style(round);
   setText(badge,status(round));
   const worker=round.worker==='antigravity'?'Antigravity':'Codex';
-  const consult=round.teamKind==='room'?(round.consults.find(c=>c.stage==='working')||round.consults.at(-1)):null;
+  const consult=round.teamKind?currentDiscussion(round):null;
   stepCount.hidden=round.review==='branch'||(round.teamKind==='room'&&!consult);
   const room=data.tasks.find(t=>t.id===round.id)?.room;
   const running=round.status==='running',reviewing=round.reviewing&&round.review==='pending';
   const stopped=['failed','interrupted'].includes(round.status);
-  const wait=round.choosing?'待选模型':room?.paused?'已暂停':round.phase==='queued'&&!round.gate?'排队中':({authorize:'待授权',approve:'待确认',retry:'待重试',review:'待授权'})[round.gate];
+  const wait=consult?null:round.choosing?'待选模型':room?.paused?'已暂停':round.phase==='queued'&&!round.gate?'排队中':({authorize:'待授权',approve:'待确认',retry:'待补充',review:'待授权'})[round.gate];
   let stage=running?(round.started?2:1):['pending','awaiting_user'].includes(round.review)?3:-1;
   let spin=!wait&&(running||reviewing);
   const steps=[['已派发任务',round.created],
@@ -845,7 +966,7 @@ function showDetails(round){
   showModel(currentMeta[0],lead,single?'本轮未调用':leadChoice?.model||(round.choosing?'待选择':'未记录'),single?'—':leadChoice?.effort||'未报告','本轮所选配置');
   showModel(currentMeta[1],round.worker,round.model==='Antigravity CLI'?'未报告型号':round.model||execChoice?.model||(round.status==='running'?'等待启动':'未记录'),
     round.effort||execChoice?.effort||'未报告',modelDescription(round));
-  [(round.teamKind==='room'?room.team_mode:round.mode)==='read-only'?'只读':'工作区可写',round.teamKind==='room'?'尚未执行':'第 '+(data.rounds.length-(round.teamKind?1:0))+' 轮',
+  [Team.accessLabel(round.teamKind==='room'?room.team_mode:round.mode),round.teamKind==='room'?'尚未执行':'第 '+(data.rounds.length-(round.teamKind?1:0))+' 轮',
     round.created?fullTime(round.created).split('.')[0]:'—',
     round.teamKind==='room'?'—':round.finished?fullTime(round.finished).split('.')[0]:(round.status==='running'?'进行中':'—')].forEach((value,index)=>setFact(metaNodes[index],value));
   criteria(round);
@@ -1087,7 +1208,7 @@ function tick(){
   Room.presence(round);
   drawTimings(round,now);
   document.querySelectorAll('.cost[data-start]').forEach(node=>setText(node,duration(Number(node.dataset.start),now)));
-  if(round.status==='running' && now-round.updated>90000 && !paused){
+  if(round.status==='running' && !round.gate && now-round.updated>90000 && !paused){
     $('notice').hidden=false;
     setText($('notice'),'执行器长时间没有心跳，请通过发起方查询任务状态。');
   }
@@ -1104,6 +1225,61 @@ function connection(online,message){
   setText($('sync'),message);
   motion();
 }
+// Keep the authenticated snapshot for reloads and recovery. The short-lived
+// reader is scoped to one turn, and never carries credentials in the URL.
+let liveReader;
+function stopReader(){
+  liveReader?.abort();
+  liveReader=null;
+}
+function syncReader(){
+  const r=data?.rounds.at(-1);
+  const id=!paused&&!document.hidden&&r&&(r.reviewing||r.status==='running'&&!r.gate||
+    r.consults.some(c=>c.stage==='working'))?r.id:null;
+  if(id===liveReader?.task)return;
+  stopReader();
+  if(!id)return;
+  const controller=new AbortController();
+  controller.task=id;
+  liveReader=controller;
+  readUpdates(controller).catch(()=>{/* The next snapshot reconnects. */}).finally(()=>{
+    if(controller===liveReader)stopReader();
+  });
+}
+async function readUpdates(controller){
+  const response=await fetch('/live?mode='+Team.mode+'&task='+encodeURIComponent(controller.task),
+    {headers:{Authorization:'Bearer '+token},signal:controller.signal});
+  if(!response.ok)return;
+  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const drafts={};
+  let buffer='';
+  while(controller===liveReader){
+    const {done,value}=await reader.read();
+    if(done||controller!==liveReader)return;
+    const lines=(buffer+value).split('\n');
+    buffer=lines.pop();
+    for(const line of lines){
+      const {seq,consult,changes,refresh}=JSON.parse(line);
+      const r=data?.rounds.at(-1);
+      if(r?.id!==controller.task)return;
+      for(const [key,diff] of Object.entries(changes)){
+        drafts[key]=diff.text??((drafts[key]||'')+diff.append);
+      }
+      const c=r.consults.find(c=>c.id===consult&&c.stage==='working');
+      if(refresh||seq!==(r.messages.at(-1)?.seq??null)||consult&&!c){
+        if(!fetching)poll();
+        continue;
+      }
+      if('worker' in changes)r.live=drafts.worker;
+      if(c)for(const agent of ['codex','antigravity']){
+        if(agent in changes)(c.streams??={})[agent]=drafts[agent];
+      }
+      if(tab==='chat'&&!deferred)renderFeed();
+    }
+  }
+}
+document.addEventListener('visibilitychange',syncReader);
+window.addEventListener('pagehide',stopReader);
 async function poll(){
   clearTimeout(timer);
   if(fetching || paused)return;
@@ -1129,6 +1305,7 @@ async function poll(){
       etag=response.headers.get('ETag');
     }
     $('notice').hidden=true;
+    syncReader();
     connection(true,'已连接');
     setText($('time'),clock(Date.now()));
     tick();
@@ -1143,6 +1320,7 @@ async function poll(){
   }
 }
 function pause(on){
+  stopReader();
   generation++;
   paused=on;
   pressed($('pause'),on);

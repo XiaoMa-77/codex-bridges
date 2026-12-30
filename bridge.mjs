@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve, isAbsolute, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { openStore, recordNative, projectContext, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
+import { openStore, resumeMode, teamModes, recordNative, projectContext, deleted, guardDispatch, reserveTask, propose, replayReview, findRequest, reviewState, settleDelivery, userPage, cleanExpired } from './store.mjs';
 import { toolDefinitions, discovery, checkText, validateWait, idPattern } from './protocol.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
@@ -178,7 +178,7 @@ function finish(job, status, error) {
   }
   let versions;
   try{versions=saveVersions(job,stateDir);}catch{versions={partial:true,files:[]};}
-  const delivered=job.mode==='workspace-write'?outputs(job.project,result,job.changes):[];
+  const delivered=job.mode!=='read-only'?outputs(job.project,result,job.changes):[];
   archiveOutputs(job,result,delivered);
   const now = Date.now();
   db.prepare(`UPDATE tasks SET status=?, result=?, error=?, truncated=?, updated=?, finished=?, live=NULL, outputs=?,versions=?,gate=?
@@ -196,6 +196,12 @@ function markRunning(job, turnId) {
 }
 
 function logMessage(job, kind, text) {
+  if(kind==='progress'){
+    // A committed paragraph replaces its draft, including the last buffered chunk.
+    job.dirty=false;
+    job.live='';
+    db.prepare('UPDATE tasks SET live=NULL WHERE id=?').run(job.id);
+  }
   db.prepare('INSERT INTO messages(task_id,kind,body,at) VALUES(?,?,?,?)')
     .run(job.id, kind, text.slice(0, kind==='steer'?150000:maxResult), Date.now());
 }
@@ -282,7 +288,7 @@ function receive(method, params) {
       job.liveItem = params.itemId;
       job.live = '';
     }
-    recordOutput(job, (job.live + params.delta).slice(0, maxResult));
+    recordOutput(job, ((job.live||'') + params.delta).slice(0, maxResult));
   }
   if (method === 'item/completed' && params.item?.type === 'agentMessage' && typeof params.item.text === 'string') {
     job.lastText = params.item.text;
@@ -318,7 +324,7 @@ const flushOutput = setInterval(() => {
       job.dirty = false;
     }
   }
-}, 350);
+}, 65);
 flushOutput.unref();
 
 function getServer() {
@@ -388,7 +394,8 @@ async function runAntigravity(job,prompt,existing) {
         const old=job.activity.find(a=>a.id===id);
         const done=step.state==='DONE';
         const at=Date.now();
-        const action={id,type:'tool',label:step.tool_name||'Antigravity',at,startedAt:old?.startedAt||at,
+        const command=['run_command','command','execute_command'].includes(step.tool_name);
+        const action={id,type:command?'commandExecution':'tool',label:command?'执行命令':step.tool_name||'Antigravity',at,startedAt:old?.startedAt||at,
           status:done?'completed':step.state==='ACTIVE'?'inProgress':'failed',endedAt:done?at:null,
           durationMs:step.duration_seconds==null?null:Math.round(step.duration_seconds*1000)};
         const file=step.tool_info?.parameters?.Path;
@@ -421,8 +428,8 @@ async function run(job, prompt, existing) {
     const model=job.choice?.model||server.model, effort=job.choice?.effort;
     db.prepare('UPDATE tasks SET server_ready=?, model=?, effort=?, model_source=? WHERE id=?')
       .run(Date.now(),model,effort??(job.choice?null:server.effort??null),job.choice?'selected':'config',job.id);
-    const settings = { cwd: job.project, sandbox: job.mode, approvalPolicy: 'never', modelProvider: server.provider, model };
-    if(job.teamKind&&job.mode==='read-only')settings.config=Object.fromEntries((server.mcpNames||[]).map(name=>['mcp_servers.'+name+'.enabled',false]));
+    const settings = { cwd: job.project, sandbox: job.mode==='full-access'?'danger-full-access':job.mode, approvalPolicy: 'never', modelProvider: server.provider, model };
+    if(job.teamKind&&job.mode!=='workspace-write')settings.config=Object.fromEntries((server.mcpNames||[]).map(name=>['mcp_servers.'+name+'.enabled',false]));
     const response = existing
       ? await server.request('thread/resume', { ...settings, threadId: existing.thread_id, excludeTurns: true })
       : await server.request('thread/start', settings);
@@ -433,7 +440,7 @@ async function run(job, prompt, existing) {
     if (job.interruptRequested) return finish(job, 'interrupted');
 
     rememberThread(job,job.threadId);
-    const sandboxPolicy = job.mode === 'read-only' ? { type: 'readOnly' } : {
+    const sandboxPolicy = job.mode==='full-access'?{type:'dangerFullAccess'}:job.mode === 'read-only' ? { type: 'readOnly' } : {
       type: 'workspaceWrite', writableRoots: [job.project], excludeTmpdirEnvVar: true, excludeSlashTmp: true,
     };
     const result = await server.request('turn/start', {
@@ -454,7 +461,7 @@ async function start(args, signal, readOnly, review, inboxId, resume, team) {
   const criteria = args.criteria === undefined ? null : checkText(args.criteria, 'criteria', 4000);
   const requestId = args.requestId === undefined ? null : checkText(args.requestId, 'requestId', 120);
 
-  if (!['read-only', 'workspace-write'].includes(mode)) throw new Error('Unsupported mode.');
+  if (!teamModes.includes(mode)||mode==='full-access'&&!team) throw new Error('Unsupported mode.');
   if (readOnly && mode !== 'read-only') throw new Error('This client uses read-only mode.');
   validateWait(waitSeconds);
   const conversation = conversationId === undefined ? randomUUID() : taskId(conversationId);
@@ -572,7 +579,7 @@ function drainQueue() {
   active.set(id, job);
   try {
     job.choice=freezeModels(db,readTask(id))?.[job.worker];
-    if(job.mode==='workspace-write')job.baseline=capture(job.project,stateDir);
+    if(job.mode!=='read-only')job.baseline=capture(job.project,stateDir);
     db.prepare("UPDATE tasks SET gate=NULL,phase='starting', launching=?, cold=? WHERE id=?").run(Date.now(), Number(!serverPromise), id);
     if(job.worker==='antigravity'){void runAntigravity(job,prompt,existing);return;}
     job.connection = getServer();
@@ -655,7 +662,7 @@ function dispatchTeam(row,message,inboxId,signal,readOnly){
   if(message.resume&&target==='team'&&saved.next_worker!==row.worker)
     throw Error('执行方已变化。请切回原执行方续作，或直接在会话中发送新任务。');
   // A checkpoint must never elevate either the old or the currently authorized permissions.
-  const mode=message.resume&&row.mode==='read-only'?'read-only':saved.team_mode||row.mode;
+  const mode=message.resume?resumeMode(row.mode,saved.team_mode):saved.team_mode||row.mode;
   return start({conversationId:row.conversation_id,prompt:question,mode,criteria:row.criteria??undefined,
     requestId:'team-'+message.request,waitSeconds:0},signal,readOnly,review,inboxId,message.resume?row:undefined,
     {kind:target,prior:row.id,route:saved,fresh:message.resume===2,automatic,

@@ -122,6 +122,10 @@ const Team=(()=>{
     if(!config)return false;
     return ['codex','antigravity'].includes(target)?!!config[target]:config.codex&&config.antigravity;
   }
+  const accessLabel=mode=>({'read-only':'只读','workspace-write':'工作区可写','full-access':'完整访问'})[mode]||'只读';
+  function confirmAccess(){
+    return confirm('为本会话开启完整访问？\n\nCodex 和 Antigravity 担任执行方时，可在当前账户权限下读写项目外文件、联网和运行命令，无需逐次确认。自动返工沿用该权限。请只用于可信任务。\n\n规划、讨论和复核保持只读，最终验收仍由你确认。');
+  }
   function create(source){
     const config=data?.teamConfig;
     if(!config||posting)return toast('等待工作台连接后再新建。');
@@ -143,8 +147,10 @@ const Team=(()=>{
       async submit(pair,worker){
         const project=$('teamProject').value.trim();
         if(!project){$('teamProject').focus();throw Error('请先选择一个项目目录。');}
+        const mode=$('teamPermission').value;
+        if(mode==='full-access'&&!confirmAccess())throw Error('已取消完整访问，未创建会话。');
         const result=await Room.post('teamCreate',{requestId,project,worker,pair,sourceId:source?.id,
-          mode:$('teamPermission').value,target:$('teamTarget').value,criteria:$('teamCriteria').value,
+          mode,confirmFullAccess:mode==='full-access',target:$('teamTarget').value,criteria:$('teamCriteria').value,
           limit:Number($('teamLimit').value)},null);
         writeSetting('localStorage','agentOne.project',project);
         return result.taskId;
@@ -231,7 +237,7 @@ const Team=(()=>{
     $('follow').hidden=!!empty;
     if(empty){
       const target=room().team_default;
-      const access=room().team_mode==='read-only'?'只读访问':'工作区可写';
+      const access=accessLabel(room().team_mode);
       setText($('teamIntroText'),'当前为'+access+'。直接发送给 @'+targets[target][0]+'，也可选下方的协作方式。');
       for(const b of $('teamRoutes').children){
         b.classList.toggle('isDefault',b.dataset.route===target);
@@ -253,6 +259,12 @@ const Team=(()=>{
       if(option.value==='@互审 ')setText(option,r.teamKind?'@互审 · 5 次只读调用':'@互审 · 4 次只读调用');
     }
     if(!r.teamKind)return;
+    if(r.gate==='retry'){
+      const lead=commander(r.worker);
+      setText(select.options[0],targets[lead][0]+' · 补充规划');
+      input.placeholder='补充资料或要求，发送后由 '+targets[lead][0]+' 重新规划…';
+      return who||lead;
+    }
     const target=r.status==='running'?r.worker:room().team_default;
     setText(select.options[0],targets[target][0]+(r.status==='running'?' · 补充':target==='team'?' · 自动':' · 默认'));
     input.placeholder=r.status==='running'?'补充要求，或 @ 另一位助手讨论…':'输入消息，或用 @ 选择协作方式…';
@@ -261,13 +273,13 @@ const Team=(()=>{
   function guidance(r,who){
     if(!r.teamKind)return '';
     const target=who||room()?.team_default;
-    if(r.gate==='retry')return '请补充资料，发送后重新规划';
+    if(r.gate==='retry'&&(!who||who==='team'||who===r.worker))return '发送后由 '+agentName(commander(r.worker))+' 重新规划';
     if(r.status==='running'&&(!who||who==='team'||who===r.worker))return '补充给当前执行方 '+agentName(r.worker);
     if(target==='cross'||target==='互审')return '独立回答、互审、汇总 · 5 次只读调用';
     if(['split','分工'].includes(target))return '并行分析后汇总 · 3 次只读调用';
     if(['chat','讨论'].includes(target))return '先提观点，再补充 · 2 次只读调用';
     if(['all','全部','所有人'].includes(target))return '两位助手分别回答 · 只读';
-    const access=(r.status==='running'?r.mode:room().team_mode)==='read-only'?'只读':'工作区可写';
+    const access=accessLabel(r.status==='running'?r.mode:room().team_mode);
     if(target==='team')return access+' · 规划 → 执行 → 复核 → 你验收';
     if(r.status==='running'&&target!==r.worker)return '定向只读讨论';
     return '仅调用 '+targets[target]?.[0]+' · '+access;
@@ -291,5 +303,5 @@ const Team=(()=>{
     }
     return labels;
   }
-  return {setup,initializeProfile,switchMode,create,opened,draw,receiver,guidance,room,phases,replyLabels,available,get mode(){return mode;}};
+  return {accessLabel,confirmAccess,setup,initializeProfile,switchMode,create,opened,draw,receiver,guidance,room,phases,replyLabels,available,get mode(){return mode;}};
 })();

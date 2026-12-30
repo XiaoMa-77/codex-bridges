@@ -2,7 +2,7 @@ import {realpathSync,statSync,readdirSync,mkdirSync} from 'node:fs';
 import {dirname,basename,isAbsolute,join,relative,sep} from 'node:path';
 import {createHash} from 'node:crypto';
 import {idPattern} from './protocol.mjs';
-import {deleted} from './store.mjs';
+import {deleted,teamModes} from './store.mjs';
 import {validatePair} from './models.mjs';
 import {teamTargets} from './forum.mjs';
 import {history} from './shared.mjs';
@@ -72,7 +72,7 @@ export async function validatedModels(settings,catalog,pair,previous){
 export async function createTeam(db,settings,input,catalog){
   const {worker,mode,target,limit,sourceId,requestId:id}=input;
   if(typeof id!=='string'||!idPattern.test(id)||!member(worker)||!connected(settings,worker)||
-    !['read-only','workspace-write'].includes(mode)||!teamTargets.includes(target)||
+    !teamModes.includes(mode)||!teamTargets.includes(target)||
     ![0,1,2].includes(limit))throw Error('请检查团队分工、权限和自动返工次数。');
   if(!(settings.codex&&settings.agy)&&(!member(target)||!connected(settings,target)))
     throw Error('自动协作需要两端 CLI。请选已连接的单个助手，或完成双向安装。');
@@ -80,6 +80,7 @@ export async function createTeam(db,settings,input,catalog){
   if(input.criteria!=null&&typeof input.criteria!=='string')throw Error('验收标准格式无效。');
   const criteria=(input.criteria??'').trim();
   if(criteria.length>4000)throw Error('验收标准最多 4000 字。');
+  if(mode==='full-access'&&input.confirmFullAccess!==true)throw Error('请先确认本会话的完整访问权限。');
   const project=teamProject(settings,input.project);
   const pair=await validatedModels(settings,catalog,input.pair);
   if(key(teamProject(settings,project))!==key(project))throw Error('项目目录在选择时已变化，请重新确认。');

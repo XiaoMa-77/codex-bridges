@@ -4,7 +4,7 @@ import {realpathSync} from 'node:fs';
 import {isAbsolute,relative,sep} from 'node:path';
 import {AppServer} from './app-server.mjs';
 import {agyTurn} from './antigravity.mjs';
-import {teamMaterial} from './forum.mjs';
+import {teamMaterial,trackTool} from './forum.mjs';
 import {alive,checkReview,recordNative,projectContext,participate,settleDelivery} from './store.mjs';
 import {history} from './shared.mjs';
 import {checkText} from './protocol.mjs';
@@ -12,7 +12,7 @@ import {checkText} from './protocol.mjs';
 export const reviewDelay=120000;
 
 // A separate, read-only CLI session never writes to the original supervisor's chat.
-async function codexReview(executable,project,prompt,images=[],usage=()=>{},choice,signal,onPreview){
+async function codexReview(executable,project,prompt,images=[],usage=()=>{},choice,signal,onPreview,onAction){
   signal?.throwIfAborted();
   const server=new AppServer(executable,project);
   const stop=()=>server.stop();
@@ -32,10 +32,19 @@ async function codexReview(executable,project,prompt,images=[],usage=()=>{},choi
         // Publish only assistant-facing text, never reasoning, raw tool results or review JSON.
         if(onPreview && method==='item/agentMessage/delta' && typeof p.delta==='string'){
           if(item!==p.itemId){item=p.itemId;partial='';}
-          partial=(partial+p.delta).slice(-8000);
+          partial=(partial+p.delta).slice(0,60000);
           onPreview(partial);
         }
-        if(method==='item/completed' && p.item?.type==='agentMessage' && p.item.phase!=='commentary')answer=p.item.text;
+        if(method==='item/completed' && p.item?.type==='agentMessage'){
+          if(p.item.phase!=='commentary')answer=p.item.text;
+          onPreview?.(p.item.text,true);
+        }
+        if(onAction&&(method==='item/started'||method==='item/completed')){
+          const entry=p.item;
+          const label=({commandExecution:'执行命令',imageView:'查看图片',webSearch:'查阅网页',mcpToolCall:'调用工具',dynamicToolCall:'调用工具'})[entry?.type];
+          if(label)onAction({id:entry.id,label,command:entry.type==='commandExecution',done:method==='item/completed',
+            failed:entry.status==='failed'||entry.exitCode!=null&&entry.exitCode!==0});
+        }
         if(method==='turn/completed'){
           if(p.turn.status==='completed')resolve(answer);
           else reject(Error('Review did not finish.'));
@@ -47,11 +56,16 @@ async function codexReview(executable,project,prompt,images=[],usage=()=>{},choi
   }finally{signal?.removeEventListener('abort',stop);server.stop();}
 }
 
-export function runReviewer({assistant,project,prompt,mode,settings,images,usage,onSession,choice,signal,onPreview}){
-  if(assistant==='codex')return codexReview(settings.codex,project,prompt,images,usage,choice,signal,onPreview);
+export function runReviewer({assistant,project,prompt,mode,settings,images,usage,onSession,choice,signal,onPreview,onAction}){
+  if(assistant==='codex')return codexReview(settings.codex,project,prompt,images,usage,choice,signal,onPreview,onAction);
   if(!settings.agy)throw Error('Missing Antigravity CLI.');
   const ignore=()=>{};
-  return agyTurn(settings.agy,{project,mode,choice,signal},prompt,onSession||ignore,onPreview||ignore,ignore);
+  return agyTurn(settings.agy,{project,mode,choice,signal},prompt,onSession||ignore,onPreview||ignore,step=>{
+    const name=step.tool_name;
+    const command=['run_command','command','execute_command'].includes(name);
+    const label=command?'执行命令':({read_file:'读取文件',list_dir:'浏览目录',grep_search:'搜索项目',view_file:'查看文件'})[name]||'调用工具';
+    onAction?.({id:step.step_index,label,command,done:step.state!=='ACTIVE',failed:step.state==='ERROR'||step.state==='FAILED'});
+  });
 }
 
 function reviewPrompt(db,row){
@@ -108,12 +122,18 @@ export async function reviewDue(db,settings,review=runReviewer,now=Date.now(),de
       if(!claim.changes)continue;
       try{
         let tokens;
+        const events=JSON.parse(row.activity||'[]');
+        let tools=[];
+        const onAction=action=>{
+          tools=trackTool(tools,{...action,id:ticket+'-'+action.id},assistant);
+          db.prepare('UPDATE tasks SET activity=? WHERE id=? AND review_ticket=?').run(JSON.stringify([...events,...tools]),row.id,ticket);
+        };
         const usage=n=>{if(Number.isSafeInteger(n)&&n>0)tokens=n;};
         if(direct){
           checkReview(db,row);
           if(row.result?.trim()&&!row.truncated){kind='ready';evidence='单助手已返回结果，未经另一位助手复核。你可以继续提问或自行确认。';}
           else evidence='没有取得完整回复，请继续提问。';
-        }else ({kind,evidence}=await evaluateReview(db,row,{task:row.id,assistant,choice:roundModels(db,row)?.[assistant],settings,project,mode:'read-only',usage,
+        }else ({kind,evidence}=await evaluateReview(db,row,{task:row.id,assistant,choice:roundModels(db,row)?.[assistant],settings,project,mode:'read-only',usage,onAction,
           onSession:id=>recordNative(db,row.conversation_id,assistant,id,'review')},review));
         if(tokens)db.prepare('UPDATE tasks SET tokens=coalesce(tokens,0)+? WHERE id=?').run(tokens,row.id);
       }catch(error){

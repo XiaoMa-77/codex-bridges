@@ -249,7 +249,7 @@ const Lab=(()=>{
     const system=host?[host.platform,host.release,host.arch,'Node '+host.node].join(' · '):'旧任务未记录';
     const agent=record.worker==='antigravity'?'Antigravity':'Codex';
     facts('系统记录 · '+agent,[
-      ['执行模型',modelDescription(record)],['思考强度',record.effort],['访问权限',record.mode==='read-only'?'只读':'工作区可写'],
+      ['执行模型',modelDescription(record)],['思考强度',record.effort],['访问权限',Team.accessLabel(record.mode)],
       ['桥接主机',system],['Git 提交',host?.commit],
       ['开始时间',record.started&&formatTime(record.started)],['结束时间',record.finished&&formatTime(record.finished)]
     ]);
@@ -319,8 +319,10 @@ const Lab=(()=>{
     if(seq!==version)return;
     const agent=task.worker==='codex'?'Codex':'Antigravity';
     const access=task.teamKind?Team.room().team_mode:task.mode;
-    const permission=task.mode==='read-only'||access==='read-only'?'只读':'工作区可写';
-    const same=task.hasThread&&!(task.mode==='workspace-write'&&access==='read-only');
+    const levels=['read-only','workspace-write','full-access'];
+    const modeForResume=levels[Math.min(levels.indexOf(task.mode),levels.indexOf(access))];
+    const permission=Team.accessLabel(modeForResume);
+    const same=task.hasThread&&modeForResume===task.mode;
     box(agent+' · '+permission,task.error||'本轮已中断');
     box('最近进度',record.last||'没有保存到输出，请先核实当前文件。');
     const checkpoint=record.notes.checkpoint||record.reports.at(-1)?.checkpoint;

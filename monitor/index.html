@@ -182,7 +182,7 @@
       <div class="teamProjectLine"><label for="teamProject">项目目录</label><div><input id="teamProject" autocomplete="off" spellcheck="false" placeholder="粘贴已授权的项目路径，或浏览选择"><button id="teamBrowse">浏览目录</button></div></div>
       <div class="teamChoices">
         <label>默认接收方<select id="teamTarget" aria-label="默认接收方"></select></label>
-        <label>执行权限<select id="teamPermission"><option value="read-only">只读 · 分析和建议</option><option value="workspace-write">工作区可写 · 允许修改文件</option></select></label>
+        <label>执行权限<select id="teamPermission"><option value="read-only">只读 · 分析和建议</option><option value="workspace-write">工作区可写 · 允许修改文件</option><option value="full-access">完整访问 · 仅限可信项目</option></select></label>
       </div>
     </div>
     <label id="modelRoleLabel" for="modelWorker"><span>协作分工 <button id="swapRole" type="button">⇄ 交换角色</button></span><select id="modelWorker"><option value="codex">Antigravity 指挥 · Codex 执行（默认）</option><option value="antigravity">Codex 指挥 · Antigravity 执行</option></select></label>
@@ -251,7 +251,7 @@
     <div class="buttons"><button id="pinned">置顶</button><button id="starred">收藏</button><button id="archived">归档</button></div>
     <div id="teamControls" hidden>
       <h3>Team 协作</h3><label>默认接收方<select id="teamDefault"></select></label>
-      <label>下一轮执行权限<select id="teamAccess"><option value="read-only">只读 · 分析和建议</option><option value="workspace-write">工作区可写 · 允许修改文件</option></select></label>
+      <label>下一轮执行权限<select id="teamAccess"><option value="read-only">只读 · 分析和建议</option><option value="workspace-write">工作区可写 · 允许修改文件</option><option value="full-access">完整访问 · 仅限可信项目</option></select></label>
       <label>自动返工<select id="teamRetries"></select></label>
       <p>自动返工只用于 @Team，沿用原权限和验收标准。最终验收由你确认。</p>
     </div>

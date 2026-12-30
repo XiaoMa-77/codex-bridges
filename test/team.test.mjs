@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openStore,participate,reserveTask} from '../store.mjs';
+import {openStore,participate,reserveTask,resumeMode} from '../store.mjs';
 import {createTeam,projectFolders,teamProject,newProject} from '../team.mjs';
 import {configure,consultNext,discussion,queueConsult,route,stageFiles,teamMaterial,uploadDir} from '../forum.mjs';
 import {snapshot,serveMonitor} from '../monitor.mjs';
@@ -53,6 +53,24 @@ test('Team project selection, explicit model choices, idempotent creation and si
   assert.equal(db.prepare('SELECT COUNT(*) n FROM rooms').get().n,2);
   assert.throws(()=>participate(db,row.id,{action:'confirm'}),/复核/);
   assert.throws(()=>participate(db,row.id,{action:'message',text:'发送',expectedTeam:{team_mode:'workspace-write'}}),/其他窗口/);
+});
+
+test('Full access is explicit, local to one Team room, and cannot elevate a checkpoint',async t=>{
+  const {create,db,row,settings}=await fixture(t);
+  const full={mode:'full-access',requestId:randomUUID()};
+  await assert.rejects(create(full),/确认/);
+  const {taskId}=await create({...full,confirmFullAccess:true});
+  const view=id=>snapshot(db,settings.roots,id,'','team').tasks.find(t=>t.id===id).room.team_mode;
+  assert.equal(view(taskId),'full-access');
+  assert.equal(view(row.id),'read-only');
+  const change={field:'team_mode',value:'full-access',previous:'read-only'};
+  assert.throws(()=>configure(db,row,change),/确认/);
+  configure(db,row,{...change,confirmFullAccess:true});
+  assert.equal(view(row.id),'full-access');
+  for(const mode of ['read-only','workspace-write','full-access']){
+    assert.equal(resumeMode('full-access',mode),mode);
+    assert.equal(resumeMode(mode,'full-access'),mode);
+  }
 });
 
 test('Team nested directories exclude concurrent writers and prevent stale permission changes',async t=>{
@@ -176,4 +194,38 @@ test('An enqueued discussion keeps its own role and model choices after a later 
   ask('@讨论 继续');
   await run(async({assistant,choice})=>{calls.push([assistant,choice]);return 'reply';});
   assert.deepEqual(calls.slice(2),[['codex',pair.codex],['antigravity',null]]);
+});
+
+test('Live feed authenticates and delivers only the selected conversation’s public deltas', {timeout:8000},async t=>{
+  const {row,db,settings,ask,run,cleanup}=await fixture(t);
+  const {origin,token,server}=await serveMonitor(()=>settings);
+  const headers={authorization:'Bearer '+token};
+  const url=origin+'/live?mode=team&task='+row.id;
+  const controller=new AbortController();
+  cleanup.push(async()=>{controller.abort();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+  assert.equal((await fetch(url)).status,401);
+  assert.equal((await fetch(url.replace('team','bridge'),{headers})).status,404);
+  const consult=ask('@Codex 只读讨论样本');
+  const work=run(async({onPreview,onAction})=>{
+    onAction({id:'job',label:'执行命令',command:true,done:false});
+    onPreview('样本');
+    const response=await fetch(url,{headers,signal:controller.signal});
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+    const first=JSON.parse((await reader.read()).value);
+    assert.equal(first.consult,consult);
+    assert.equal(first.changes.codex.append,'样本');
+    onPreview('样本总数',true);
+    const second=JSON.parse((await reader.read()).value);
+    assert.deepEqual(second.changes.codex,{append:'总数'});
+    onAction({id:'job',label:'执行命令',command:true,done:true});
+    controller.abort();
+    return '样本总数';
+  });
+  await work;
+  const c=snapshot(db,settings.roots,row.id,'','team').rounds[0].consults.at(-1);
+  assert.equal(c.stage,'done');
+  assert.equal(c.streams,null);
+  assert.equal(c.progress.tools.length,1);
+  assert.equal(c.progress.tools[0].status,'completed');
+  assert.equal(c.progress.notes,undefined);
 });

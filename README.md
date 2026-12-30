@@ -14,9 +14,11 @@
 
 [简体中文](README.zh-CN.md) · [Stable Windows releases](https://github.com/XiaoMa-77/Agent-One/releases/latest) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/XiaoMa-77/Agent-One/issues)
 
-> **4.0 is a local preview pending user acceptance.** The published stable release may lack Team mode. A side-by-side preview uses its own database and leaves native Bridge routing on the stable installation.
-
 **Agent One 4.0** offers two ways to work. In **Team mode**, start a conversation directly in Agent One. In **Bridge mode**, delegate from an existing Codex or Antigravity chat. Both let you join the discussion, inspect the evidence and decide when to accept the work.
+
+**Live progress.** Watch public replies appear as the assistants send them. Expand command summaries for timing and outcomes. Some assistants return whole paragraphs. Private reasoning and raw command output stay out of these summaries.
+
+**Full access is optional.** Use it only in trusted Team rooms. Either assistant acting as executor can run commands without additional prompts, access the network and change files outside the project. Automatic revisions inherit this setting. Planning, discussion and review remain read-only. [Permissions and recovery](docs/team.md).
 
 ![Agent One Team workspace with project, assistant selection and composer](docs/images/team-start.png)
 

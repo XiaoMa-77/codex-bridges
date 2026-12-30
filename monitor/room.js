@@ -36,7 +36,7 @@ const Room=(()=>{
     const r=current();
     if(!r||$('controls').open&&dialogTask!==r.id)return;
     try{
-      await post('configure',{field,value,previous:field==='team_mode'?room().team_mode:undefined,sequence:r.messages.at(-1)?.seq??null});
+      await post('configure',{field,value,confirmFullAccess:field==='team_mode'&&value==='full-access',previous:field==='team_mode'?room().team_mode:undefined,sequence:r.messages.at(-1)?.seq??null});
       if(field==='archived')$('controls').close();
       selectTask(r.id);
       toast(field==='workflow'?'已设置下次派单的协作模式':'已更新');
@@ -166,6 +166,7 @@ const Room=(()=>{
       const call=r.consults?.find(c=>c.stage==='working'&&c.activity?.split(',').includes(who));
       if(!connected)return [paused?'已暂停刷新':'连接中断'];
       if(call)return [r.teamKind&&call.planning===1?'正在规划':'只读讨论',call.created];
+      if(r.teamKind&&r.gate==='retry')return [who==='me'?'待补充':who===r.worker?'等待方案':'等待补充'];
       if(who==='me')return [r.gate&&['retry','approve','authorize','review'].includes(r.gate)?'等待决策':r.review==='awaiting_user'?'等待确认':'可参与',r.messages.findLast(m=>['user','confirmed'].includes(m.kind)||m.kind.startsWith('ask:'))?.at];
       const answer=r.messages.findLast(m=>m.kind.endsWith(':'+who));
       if(r.teamKind==='room')return answer?['已回复',answer.at]:['就绪'];
@@ -214,7 +215,8 @@ const Room=(()=>{
     }
     const meter=$('meter');
     const kind=r.teamKind==='room'?'Team 会话':r.teamKind==='team'?r.teamRetry?'自动返工 '+r.teamRetry:'团队协作':r.teamKind?'单助手':modes[r.workflow]||'快速执行';
-    setText(meter,[prefs.paused?'派单已暂停':kind,usage,...warnings].join(' · '));
+    const full=r.teamKind&&(r.status==='running'?r.mode:prefs.team_mode)==='full-access';
+    setText(meter,[prefs.paused?'派单已暂停':kind,...(full?['完整访问']:[]),usage,...warnings].join(' · '));
     meter.title=meter.textContent;meter.classList.toggle('warning',!!warnings.length);
     setText($('stats'),[usage,...warnings].join(' · '));
     $('gate').hidden=r.choosing||!r.gate;
@@ -601,8 +603,8 @@ const Room=(()=>{
     $('teamDefault').onchange=()=>configure('team_default',$('teamDefault').value);
     $('teamAccess').onchange=()=>{
       const mode=$('teamAccess').value;
-      if(mode==='workspace-write'&&!confirm('允许此会话后续执行任务修改项目文件？只读讨论和复核仍然只读。')){
-        $('teamAccess').value=room().team_mode;return;
+      if(mode==='full-access'&&!Team.confirmAccess()||mode==='workspace-write'&&!confirm('允许此会话后续执行任务修改项目文件？只读讨论和复核仍然只读。')){
+        $('teamAccess').value=room().team_mode;AgentSelect.sync($('teamAccess'));return;
       }
       configure('team_mode',mode);
     };
